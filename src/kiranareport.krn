@@ -1,0 +1,52 @@
+# kirana: language=en
+# src/kiranareport.krn — Public Facade for KiranaReport (HTML, JSON & JUnit XML Reporters).
+
+from kiranareport.schema import normalize_report as _norm_report
+from kiranareport.json_reporter import JsonReporter as _JsonRep
+from kiranareport.html_reporter import HtmlReporter as _HtmlRep
+from kiranareport.junit_reporter import JUnitReporter as _JUnitRep
+
+def normalize_report(report: dict, title: str = "", description: str = "", tested_by: str = "") -> dict:
+    return _norm_report(report, title, description, tested_by)
+
+class HtmlReporter:
+    def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
+        self._impl = _HtmlRep(out_path, title, description, tested_by)
+
+    def on_run_end(report: dict) -> str:
+        return self._impl.on_run_end(report)
+
+class JsonReporter:
+    def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
+        self._impl = _JsonRep(out_path, title, description, tested_by)
+
+    def on_run_end(report: dict) -> str:
+        return self._impl.on_run_end(report)
+
+class JUnitReporter:
+    def __init__(out_path: str, title: str = ""):
+        self._impl = _JUnitRep(out_path, title)
+
+    def on_run_end(report: dict) -> str:
+        return self._impl.on_run_end(report)
+
+class MultiReporter:
+    def __init__(reporters: list):
+        self.reporters = reporters
+
+    def on_run_end(report: dict) -> list:
+        written = []
+        for r in self.reporters:
+            written.append(r.on_run_end(report))
+        return written
+
+def generate_reports(report: dict, html_path: str = "", json_path: str = "", junit_path: str = "",
+                     title: str = "", description: str = "", tested_by: str = "") -> list:
+    reps = []
+    if html_path != "":
+        reps.append(HtmlReporter(html_path, title, description, tested_by))
+    if json_path != "":
+        reps.append(JsonReporter(json_path, title, description, tested_by))
+    if junit_path != "":
+        reps.append(JUnitReporter(junit_path, title))
+    return MultiReporter(reps).on_run_end(report)

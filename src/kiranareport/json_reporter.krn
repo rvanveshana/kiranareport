@@ -1,0 +1,19 @@
+# kirana: language=en
+# src/kiranareport/json_reporter.krn — Structured JSON Test Reporter (CI & Dashboard Ready).
+
+from kirana.json import encode as json_encode
+from kiranareport.schema import normalize_report, ensure_parent_dir
+
+class JsonReporter:
+    def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
+        self.out_path = out_path
+        self.title = title
+        self.description = description
+        self.tested_by = tested_by
+
+    def on_run_end(report: dict) -> str:
+        norm = normalize_report(report, self.title, self.description, self.tested_by)
+        ensure_parent_dir(self.out_path)
+        payload = json_encode(norm)
+        __kirana_write_text(self.out_path, payload + "\n")
+        return self.out_path

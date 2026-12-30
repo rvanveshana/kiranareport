@@ -1,0 +1,113 @@
+# kirana: language=en
+# src/kiranareport/schema.krn — Canonical TestRunReport normalization, KPI metrics & escaping helpers.
+
+from kirana.time import now_ms
+
+def ensure_dir(path: str):
+    if path == "" or path == "." or __kirana_file_exists(path):
+        return none
+    parent = __kirana_dirname(path)
+    if parent != "" and parent != path and not __kirana_file_exists(parent):
+        ensure_dir(parent)
+    if not __kirana_file_exists(path):
+        __kirana_file_mkdir(path)
+
+def ensure_parent_dir(file_path: str):
+    parent = __kirana_dirname(file_path)
+    if parent != "" and parent != file_path:
+        ensure_dir(parent)
+
+def esc_html(raw: str) -> str:
+    s = str(raw)
+    s = s.replace("&", "&amp;")
+    s = s.replace("<", "&lt;")
+    s = s.replace(">", "&gt;")
+    s = s.replace("\"", "&quot;")
+    s = s.replace("'", "&#39;")
+    return s
+
+def esc_xml(raw: str) -> str:
+    return esc_html(raw)
+
+def format_pct(val: float) -> str:
+    whole = int(val)
+    frac = int((val - float(whole)) * 10.0)
+    if frac < 0:
+        frac = 0
+    return str(whole) + "." + str(frac) + "%"
+
+def normalize_report(report: dict, title: str = "", description: str = "", tested_by: str = "") -> dict:
+    meta = report["metadata"] if report.contains("metadata") and type(report["metadata"]) == "dict" else {}
+    out_meta = {
+        "title": title if title != "" else (str(meta["title"]) if meta.contains("title") and str(meta["title"]) != "" else "Kirana Test Report"),
+        "description": description if description != "" else (str(meta["description"]) if meta.contains("description") else ""),
+        "tested_by": tested_by if tested_by != "" else (str(meta["tested_by"]) if meta.contains("tested_by") and str(meta["tested_by"]) != "" else "KiranaLang"),
+        "generated_ms": now_ms()
+    }
+    suites = report["suites"] if report.contains("suites") and type(report["suites"]) == "list" else []
+    tot_p = 0
+    tot_f = 0
+    tot_e = 0
+    tot_s = 0
+    tot_ms = 0
+    norm_suites = []
+    for su in suites:
+        cases = su["cases"] if su.contains("cases") and type(su["cases"]) == "list" else []
+        sp = 0
+        sf = 0
+        se = 0
+        ss = 0
+        sms = 0
+        norm_cases = []
+        for c in cases:
+            st = str(c["status"]) if c.contains("status") else "passed"
+            dt = int(c["duration_ms"]) if c.contains("duration_ms") else 0
+            sms = sms + dt
+            if st == "passed":
+                sp = sp + 1
+            elif st == "failed":
+                sf = sf + 1
+            elif st == "skipped":
+                ss = ss + 1
+            else:
+                se = se + 1
+            norm_cases.append({
+                "name": str(c["name"]) if c.contains("name") else "unnamed",
+                "suite": str(c["suite"]) if c.contains("suite") else (str(su["name"]) if su.contains("name") else "default"),
+                "status": st,
+                "duration_ms": dt,
+                "error": str(c["error"]) if c.contains("error") else "",
+                "logs": c["logs"] if c.contains("logs") and type(c["logs"]) == "list" else []
+            })
+        tot_p = tot_p + sp
+        tot_f = tot_f + sf
+        tot_e = tot_e + se
+        tot_s = tot_s + ss
+        tot_ms = tot_ms + sms
+        norm_suites.append({
+            "name": str(su["name"]) if su.contains("name") else "Suite",
+            "description": str(su["description"]) if su.contains("description") else "",
+            "total": sp + sf + se + ss,
+            "passed": sp,
+            "failed": sf,
+            "errored": se,
+            "skipped": ss,
+            "duration_ms": sms,
+            "cases": norm_cases
+        })
+    total = tot_p + tot_f + tot_e + tot_s
+    pass_rate = (float(tot_p) * 100.0 / float(total)) if total > 0 else 100.0
+    return {
+        "schema_version": "1.0",
+        "metadata": out_meta,
+        "summary": {
+            "total": total,
+            "passed": tot_p,
+            "failed": tot_f,
+            "errored": tot_e,
+            "skipped": tot_s,
+            "pass_rate_pct": pass_rate,
+            "duration_ms": tot_ms
+        },
+        "suites": norm_suites
+    }

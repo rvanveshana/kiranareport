@@ -1,0 +1,5 @@
+# Kirana build & cache outputs
+dist/
+.kirana/
+*.exe
+*.log
