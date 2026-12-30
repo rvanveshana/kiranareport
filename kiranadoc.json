@@ -1,0 +1,14 @@
+﻿{
+  "name": "KiranaReport",
+  "version": "v0.1.0",
+  "versions": ["v0.1.0", "latest"],
+  "description": "Interactive HTML, JSON & JUnit XML Test Reporter for KiranaLang.",
+  "repoUrl": "https://github.com/rvanveshana/kiranareport",
+  "baseUrl": "https://rvanveshana.github.io/kiranareport",
+  "docsDir": "docs",
+  "sources": ["src"],
+  "outDir": "site",
+  "accent": "#10b981",
+  "customCssPath": "",
+  "customFooterHtml": "KiranaReport · Built with KiranaDoc"
+}

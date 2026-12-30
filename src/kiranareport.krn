@@ -1,5 +1,8 @@
 # kirana: language=en
-# src/kiranareport.krn — Public Facade for KiranaReport (HTML, JSON & JUnit XML Reporters).
+## Public facade for KiranaReport — HTML, JSON, and JUnit XML test reporters.
+##
+## Integrates directly with `kirana.testing` test runners to emit self-contained
+## dark/light HTML reports, machine-readable JSON, and CI JUnit XML artifacts.
 
 from kiranareport.schema import normalize_report as _norm_report
 from kiranareport.json_reporter import JsonReporter as _JsonRep
