@@ -1,14 +1,19 @@
-﻿{
-  "name": "KiranaReport",
-  "version": "v0.1.0",
-  "versions": ["v0.1.0", "latest"],
-  "description": "Interactive HTML, JSON & JUnit XML Test Reporter for KiranaLang.",
-  "repoUrl": "https://github.com/rvanveshana/kiranareport",
-  "baseUrl": "https://rvanveshana.github.io/kiranareport",
-  "docsDir": "docs",
-  "sources": ["src"],
-  "outDir": "site",
-  "accent": "#10b981",
-  "customCssPath": "",
-  "customFooterHtml": "KiranaReport · Built with KiranaDoc"
+{
+    "name":  "KiranaReport",
+    "version":  "v0.1",
+    "versions":  [
+                     "latest",
+                     "v0.1"
+                 ],
+    "versionGranularity":  "minor",
+    "description":  "Interactive HTML, JSON \u0026 JUnit XML test reporters for KiranaLang.",
+    "repoUrl":  "https://github.com/rvanveshana/kiranareport",
+    "baseUrl":  "https://rvanveshana.github.io/kiranareport",
+    "docsDir":  "docs",
+    "sources":  [
+                    "src"
+                ],
+    "outDir":  "site",
+    "accent":  "#6366f1",
+    "customFooterHtml":  "Built with KiranaDoc \u0026middot; Author: Ravikirana Byadarahalli \u0026middot; Sponsored by \u003ca href=\"https://rvanveshana.com\" target=\"_blank\" rel=\"noopener\"\u003eRV Anveshana\u003c/a\u003e"
 }
