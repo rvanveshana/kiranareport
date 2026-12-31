@@ -32,26 +32,34 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p _kirana_bin
+          NEED_SOURCE=1
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
             URL="https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-${{ matrix.target }}.zip"
             if curl -fsSL "$URL" -o _kirana_pkg.zip; then
               pwsh -NoProfile -Command "Expand-Archive -Path _kirana_pkg.zip -DestinationPath _kirana_bin -Force"
-            else
-              git clone --depth 1 https://github.com/rvanveshana/kiranalang.git _kiranalang
-              (cd _kiranalang && zig build -Doptimize=ReleaseSafe -Dcpu=baseline)
-              cp _kiranalang/zig-out/bin/kirana.exe _kirana_bin/
-              cp -r _kiranalang/lib _kirana_bin/
+              NEED_SOURCE=0
             fi
           else
             URL="https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-${{ matrix.target }}.tar.gz"
             if curl -fsSL "$URL" -o _kirana_pkg.tar.gz; then
               tar -xzf _kirana_pkg.tar.gz -C _kirana_bin
-            else
-              git clone --depth 1 https://github.com/rvanveshana/kiranalang.git _kiranalang
-              (cd _kiranalang && zig build -Doptimize=ReleaseSafe -Dcpu=baseline)
-              cp _kiranalang/zig-out/bin/kirana _kirana_bin/
-              cp -r _kiranalang/lib _kirana_bin/
+              NEED_SOURCE=0
             fi
+          fi
+          if [ "$NEED_SOURCE" -eq 0 ]; then
+            printf 'from kirana.sys import exit\nexit(0)\n' > _probe.krn
+            if ! ./_kirana_bin/kirana${{ matrix.ext }} build _probe.krn -o "_probe${{ matrix.ext }}" >/dev/null 2>&1; then
+              echo "Prebuilt KiranaLang release lacks kirana.sys.exit AOT support; building from kiranalang main..."
+              NEED_SOURCE=1
+            fi
+            rm -f _probe.krn "_probe${{ matrix.ext }}"
+          fi
+          if [ "$NEED_SOURCE" -eq 1 ]; then
+            rm -rf _kirana_bin/* _kiranalang
+            git clone --depth 1 https://github.com/rvanveshana/kiranalang.git _kiranalang
+            (cd _kiranalang && zig build -Doptimize=ReleaseSafe -Dcpu=baseline)
+            cp "_kiranalang/zig-out/bin/kirana${{ matrix.ext }}" _kirana_bin/
+            cp -r _kiranalang/lib _kirana_bin/
           fi
       - name: Verify Source File Line Budget
         shell: bash
