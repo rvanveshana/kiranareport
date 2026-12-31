@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Zero Native DLLs](https://img.shields.io/badge/Dependencies-100%25%20Pure%20Kirana-10b981.svg)](docs/architecture.md)
-[![Formats: HTML + JSON + JUnit XML](https://img.shields.io/badge/Formats-HTML%20%2B%20JSON%20%2B%20JUnit-6366f1.svg)](docs/api-reference.md)
+[![Formats: HTML + JSON + JUnit XML](https://img.shields.io/badge/Formats-HTML%20%2B%20JSON%20%2B%20JUnit-6366f1.svg)](https://rvanveshana.github.io/kiranareport/latest/api/kiranareport/)
 
 **KiranaReport** is a modern, zero-dependency, 100% pure-KiranaLang test reporting suite inspired by **`HTMLTestRunner-rv`**. It transforms `kirana.testing` (`TestSuite` / `TestRunner`) runs and `kirana test --json` outputs into:
 
@@ -76,7 +76,7 @@ kirana build
 | Guide | Description |
 | :--- | :--- |
 | [Architecture & Schema](docs/architecture.md) | Canonical `TestRunReport` v1.0 JSON schema, pluggable reporter protocol, offline single-file HTML design |
-| [Complete API Reference](docs/api-reference.md) | `HtmlReporter`, `JsonReporter`, `JUnitReporter`, `MultiReporter`, `generate_reports` & CLI flags |
+| [Complete API Reference](https://rvanveshana.github.io/kiranareport/latest/api/kiranareport/) | `HtmlReporter`, `JsonReporter`, `JUnitReporter`, `MultiReporter`, `generate_reports` & CLI flags |
 | [Use Cases & Advantages](docs/use-cases-and-advantages.md) | CI/CD reporting, QA sign-off artifacts, offline desktop test dashboards |
 
 ---
