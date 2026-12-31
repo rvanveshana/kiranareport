@@ -15,7 +15,12 @@ from kiranareport.junit_reporter import JUnitReporter as _JUnitRep
 ## @param description: Optional test run description.
 ## @param tested_by: Optional engineer or CI runner name.
 ## @returns Normalized report dictionary with summary counts and duration totals.
-def normalize_report(report: dict, title: str = "", description: str = "", tested_by: str = "") -> dict:
+def normalize_report(
+    report: dict,
+    title: str = "",
+    description: str = "",
+    tested_by: str = ""
+) -> dict:
     return _norm_report(report, title, description, tested_by)
 
 ## Generates a self-contained dark/light HTML test report dashboard with pass/fail filter pills.
@@ -89,8 +94,15 @@ class MultiReporter:
 ## @param description: Report description.
 ## @param tested_by: Runner/author label.
 ## @returns List of all written file paths.
-def generate_reports(report: dict, html_path: str = "", json_path: str = "", junit_path: str = "",
-                     title: str = "", description: str = "", tested_by: str = "") -> list:
+def generate_reports(
+    report: dict,
+    html_path: str = "",
+    json_path: str = "",
+    junit_path: str = "",
+    title: str = "",
+    description: str = "",
+    tested_by: str = ""
+) -> list:
     reps = []
     if html_path != "":
         reps.append(HtmlReporter(html_path, title, description, tested_by))

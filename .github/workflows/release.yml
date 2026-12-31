@@ -1,4 +1,4 @@
-name: Release kiranareport Package
+name: Release KiranaReport Package & Binaries
 
 on:
   push:
@@ -14,17 +14,95 @@ permissions:
   contents: write
 
 jobs:
+  build:
+    name: Test & Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+            zig_target: x86_64-linux
+            ext: ""
+          - os: windows-latest
+            target: windows-x86_64
+            zig_target: x86_64-windows
+            ext: ".exe"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Install KiranaLang toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _kirana_bin
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            URL="https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-${{ matrix.target }}.zip"
+            if curl -fsSL "$URL" -o _kirana_pkg.zip; then
+              pwsh -NoProfile -Command "Expand-Archive -Path _kirana_pkg.zip -DestinationPath _kirana_bin -Force"
+            else
+              git clone --depth 1 https://github.com/rvanveshana/kiranalang.git _kiranalang
+              (cd _kiranalang && zig build -Doptimize=ReleaseSafe -Dcpu=baseline)
+              cp _kiranalang/zig-out/bin/kirana.exe _kirana_bin/
+              cp -r _kiranalang/lib _kirana_bin/
+            fi
+          else
+            URL="https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-${{ matrix.target }}.tar.gz"
+            if curl -fsSL "$URL" -o _kirana_pkg.tar.gz; then
+              tar -xzf _kirana_pkg.tar.gz -C _kirana_bin
+            else
+              git clone --depth 1 https://github.com/rvanveshana/kiranalang.git _kiranalang
+              (cd _kiranalang && zig build -Doptimize=ReleaseSafe -Dcpu=baseline)
+              cp _kiranalang/zig-out/bin/kirana _kirana_bin/
+              cp -r _kiranalang/lib _kirana_bin/
+            fi
+          fi
+      - name: Test, Build & Package Native CLI Binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./_kirana_bin/kirana${{ matrix.ext }} test
+          mkdir -p dist
+          ./_kirana_bin/kirana${{ matrix.ext }} build cli/main.krn --target ${{ matrix.zig_target }} -o "dist/kiranareport${{ matrix.ext }}"
+          chmod +x "dist/kiranareport${{ matrix.ext }}" || true
+          "./dist/kiranareport${{ matrix.ext }}" --help
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            pwsh -NoProfile -Command "Compress-Archive -Path dist/kiranareport.exe,README.md -DestinationPath dist/kiranareport-${{ matrix.target }}.zip -Force"
+          else
+            chmod +x dist/kiranareport
+            tar -czf "dist/kiranareport-${{ matrix.target }}.tar.gz" -C dist kiranareport
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiranareport-${{ matrix.target }}
+          path: |
+            dist/kiranareport-*.tar.gz
+            dist/kiranareport-*.zip
+          if-no-files-found: ignore
+
   publish:
+    needs: [build]
     runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Package Pure KiranaLang Library
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Package Pure KiranaLang Library & CLI Sources
         run: |
-          mkdir -p dist
-          tar -czf "dist/kiranareport-kirana-pkg.tar.gz" src kirana.json README.md docs
-          (cd dist && sha256sum * > SHA256SUMS.txt)
+          set -euo pipefail
+          mkdir -p artifacts
+          tar -czf "artifacts/kiranareport-kirana-pkg.tar.gz" src cli kirana.json README.md docs
+      - name: Generate SHA256SUMS.txt
+        working-directory: artifacts
+        run: sha256sum * > SHA256SUMS.txt
       - name: Generate Dynamic Release Notes
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -82,4 +160,4 @@ jobs:
           body_path: release_notes.md
           generate_release_notes: false
           append_body: false
-          files: dist/*
+          files: artifacts/*

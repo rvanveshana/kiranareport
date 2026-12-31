@@ -1,28 +1,39 @@
 # kirana: language=en
 ## kiranareport.schema — Canonical TestRunReport v1.0 normalization, KPI metrics & escaping helpers.
 ##
-## Provides recursive directory creation, HTML/XML entity escaping, percentage formatting,
-## and `normalize_report()` to standardize raw test runner dictionaries across all reporters.
+## Provides recursive directory creation, status canonicalization, HTML/XML escaping
+## (with XML 1.0 control-character stripping), percentage formatting, and `normalize_report()`.
 
+from kirana.path import exists, dirname, mkdir
 from kirana.time import now_ms
 
 ## Recursively creates `path` and any missing parent directories if they do not already exist.
 ## @param path: Directory path to ensure exists.
 def ensure_dir(path: str):
-    if path == "" or path == "." or __kirana_file_exists(path):
+    if path == "" or path == "." or exists(path):
         return none
-    parent = __kirana_dirname(path)
-    if parent != "" and parent != path and not __kirana_file_exists(parent):
+    parent = dirname(path)
+    if parent != "" and parent != path and not exists(parent):
         ensure_dir(parent)
-    if not __kirana_file_exists(path):
-        __kirana_file_mkdir(path)
+    if not exists(path):
+        mkdir(path)
 
 ## Ensures the parent directory of `file_path` exists before writing a report file.
 ## @param file_path: Target file path whose parent directory should be created if missing.
 def ensure_parent_dir(file_path: str):
-    parent = __kirana_dirname(file_path)
+    parent = dirname(file_path)
     if parent != "" and parent != file_path:
         ensure_dir(parent)
+
+## Canonicalizes a raw test case status into the closed enum `{"passed", "failed", "skipped", "error"}`.
+## Maps `"errored"`, `"crash"`, `"timeout"`, or any unrecognized value strictly to `"error"`.
+## @param raw: Raw status string from a test runner or external JSON report.
+## @returns Canonical status string (`"passed"`, `"failed"`, `"skipped"`, or `"error"`).
+def canonical_status(raw: str) -> str:
+    s = str(raw)
+    if s == "passed" or s == "failed" or s == "skipped":
+        return s
+    return "error"
 
 ## Escapes HTML special characters (`&`, `<`, `>`, `"`, `'`) into character entities.
 ## @param raw: Input string to escape.
@@ -36,38 +47,123 @@ def esc_html(raw: str) -> str:
     s = s.replace("'", "&#39;")
     return s
 
-## Escapes XML special characters (`&`, `<`, `>`, `"`, `'`) into character entities.
-## @param raw: Input string to escape.
-## @returns XML-escaped string.
-def esc_xml(raw: str) -> str:
-    return esc_html(raw)
+def _is_illegal_xml_cp(cp: int) -> bool:
+    if cp >= 0 and cp <= 8:
+        return true
+    if cp == 11 or cp == 12:
+        return true
+    return cp >= 14 and cp <= 31
 
-## Formats a percentage float with one decimal digit and a trailing `%` sign (e.g., `"95.5%"`).
+def _strip_illegal_xml_chars(s: str) -> str:
+    has_illegal = false
+    for cp in s:
+        if _is_illegal_xml_cp(cp):
+            has_illegal = true
+            break
+    if not has_illegal:
+        return s
+    out = []
+    idx = 0
+    for cp in s:
+        if not _is_illegal_xml_cp(cp):
+            out.append(s[idx : idx + 1])
+        idx = idx + 1
+    return "".join(out)
+
+## Strips illegal XML 1.0 control characters (`0x00-0x08`, `0x0B`, `0x0C`, `0x0E-0x1F`)
+## and escapes XML special characters (`&`, `<`, `>`, `"`, `'`) into character entities.
+## @param raw: Input string to sanitize and escape.
+## @returns Valid XML 1.0 escaped string.
+def esc_xml(raw: str) -> str:
+    return esc_html(_strip_illegal_xml_chars(str(raw)))
+
+## Formats a percentage float rounded to one decimal place with a trailing `%` (e.g., `"95.5%"`).
 ## @param val: Percentage value to format.
 ## @returns Formatted percentage string.
 def format_pct(val: float) -> str:
-    whole = int(val)
-    frac = int((val - float(whole)) * 10.0)
-    if frac < 0:
-        frac = 0
+    clamped = val if val > 0.0 else 0.0
+    tenths = int(clamped * 10.0 + 0.5)
+    whole = tenths // 10
+    frac = tenths % 10
     return str(whole) + "." + str(frac) + "%"
 
+def _safe_duration_ms(val) -> int:
+    t = type(val)
+    if t == "int":
+        return val if val > 0 else 0
+    if t == "float":
+        iv = int(val)
+        return iv if iv > 0 else 0
+    if t == "str":
+        try:
+            iv = int(val)
+            return iv if iv > 0 else 0
+        except err:
+            return 0
+    return 0
+
+def _norm_logs(c: dict) -> list:
+    if not c.contains("logs") or type(c["logs"]) != "list":
+        return []
+    out = []
+    for line in c["logs"]:
+        out.append(str(line))
+    return out
+
+def _pick_meta_str(override: str, meta: dict, key: str, fallback: str) -> str:
+    if override != "":
+        return override
+    if meta.contains(key):
+        val = str(meta[key])
+        if val != "":
+            return val
+    return fallback
+
+def _norm_metadata(report: dict, title: str, description: str, tested_by: str) -> dict:
+    has_meta = report.contains("metadata") and type(report["metadata"]) == "dict"
+    meta = report["metadata"] if has_meta else {}
+    desc_default = str(meta["description"]) if meta.contains("description") else ""
+    return {
+        "title": _pick_meta_str(title, meta, "title", "Kirana Test Report"),
+        "description": description if description != "" else desc_default,
+        "tested_by": _pick_meta_str(tested_by, meta, "tested_by", "KiranaLang"),
+        "generated_ms": now_ms()
+    }
+
+def _norm_case(c: dict, default_suite: str) -> dict:
+    raw_st = str(c["status"]) if c.contains("status") else "passed"
+    st = canonical_status(raw_st)
+    dt = _safe_duration_ms(c["duration_ms"]) if c.contains("duration_ms") else 0
+    cname = str(c["name"]) if c.contains("name") else "unnamed"
+    sname = str(c["suite"]) if c.contains("suite") else default_suite
+    err = str(c["error"]) if c.contains("error") else ""
+    return {
+        "name": cname,
+        "suite": sname,
+        "status": st,
+        "duration_ms": dt,
+        "error": err,
+        "logs": _norm_logs(c)
+    }
+
 ## Normalizes a raw test run report dictionary into the canonical KiranaReport `1.0` schema.
-## Populates default metadata, standardizes suite and case entries, and aggregates summary counts, pass rate, and duration.
+## Populates default metadata, canonicalizes case statuses, clamps negative durations,
+## and aggregates summary counts, pass rate (`0.0` when `total == 0`), and duration.
 ## @param report: Raw test run report dict with optional `"metadata"` and `"suites"` keys.
 ## @param title: Optional report title override (defaults to metadata title or `"Kirana Test Report"`).
 ## @param description: Optional run description override (defaults to metadata description or `""`).
 ## @param tested_by: Optional tester/CI label override (defaults to metadata value or `"KiranaLang"`).
 ## @returns Canonical report dict containing `"schema_version"`, `"metadata"`, `"summary"`, and `"suites"`.
-def normalize_report(report: dict, title: str = "", description: str = "", tested_by: str = "") -> dict:
-    meta = report["metadata"] if report.contains("metadata") and type(report["metadata"]) == "dict" else {}
-    out_meta = {
-        "title": title if title != "" else (str(meta["title"]) if meta.contains("title") and str(meta["title"]) != "" else "Kirana Test Report"),
-        "description": description if description != "" else (str(meta["description"]) if meta.contains("description") else ""),
-        "tested_by": tested_by if tested_by != "" else (str(meta["tested_by"]) if meta.contains("tested_by") and str(meta["tested_by"]) != "" else "KiranaLang"),
-        "generated_ms": now_ms()
-    }
-    suites = report["suites"] if report.contains("suites") and type(report["suites"]) == "list" else []
+def normalize_report(
+    report: dict,
+    title: str = "",
+    description: str = "",
+    tested_by: str = ""
+) -> dict:
+    src = report if type(report) == "dict" else {}
+    out_meta = _norm_metadata(src, title, description, tested_by)
+    has_suites = src.contains("suites") and type(src["suites"]) == "list"
+    suites = src["suites"] if has_suites else []
     tot_p = 0
     tot_f = 0
     tot_e = 0
@@ -75,7 +171,13 @@ def normalize_report(report: dict, title: str = "", description: str = "", teste
     tot_ms = 0
     norm_suites = []
     for su in suites:
-        cases = su["cases"] if su.contains("cases") and type(su["cases"]) == "list" else []
+        if type(su) != "dict":
+            continue
+        has_cases = su.contains("cases") and type(su["cases"]) == "list"
+        cases = su["cases"] if has_cases else []
+        su_name = str(su["name"]) if su.contains("name") else "Suite"
+        su_default = str(su["name"]) if su.contains("name") else "default"
+        su_desc = str(su["description"]) if su.contains("description") else ""
         sp = 0
         sf = 0
         se = 0
@@ -83,9 +185,11 @@ def normalize_report(report: dict, title: str = "", description: str = "", teste
         sms = 0
         norm_cases = []
         for c in cases:
-            st = str(c["status"]) if c.contains("status") else "passed"
-            dt = int(c["duration_ms"]) if c.contains("duration_ms") else 0
-            sms = sms + dt
+            if type(c) != "dict":
+                continue
+            nc = _norm_case(c, su_default)
+            st = nc["status"]
+            sms = sms + nc["duration_ms"]
             if st == "passed":
                 sp = sp + 1
             elif st == "failed":
@@ -94,22 +198,15 @@ def normalize_report(report: dict, title: str = "", description: str = "", teste
                 ss = ss + 1
             else:
                 se = se + 1
-            norm_cases.append({
-                "name": str(c["name"]) if c.contains("name") else "unnamed",
-                "suite": str(c["suite"]) if c.contains("suite") else (str(su["name"]) if su.contains("name") else "default"),
-                "status": st,
-                "duration_ms": dt,
-                "error": str(c["error"]) if c.contains("error") else "",
-                "logs": c["logs"] if c.contains("logs") and type(c["logs"]) == "list" else []
-            })
+            norm_cases.append(nc)
         tot_p = tot_p + sp
         tot_f = tot_f + sf
         tot_e = tot_e + se
         tot_s = tot_s + ss
         tot_ms = tot_ms + sms
         norm_suites.append({
-            "name": str(su["name"]) if su.contains("name") else "Suite",
-            "description": str(su["description"]) if su.contains("description") else "",
+            "name": su_name,
+            "description": su_desc,
             "total": sp + sf + se + ss,
             "passed": sp,
             "failed": sf,
@@ -119,7 +216,7 @@ def normalize_report(report: dict, title: str = "", description: str = "", teste
             "cases": norm_cases
         })
     total = tot_p + tot_f + tot_e + tot_s
-    pass_rate = (float(tot_p) * 100.0 / float(total)) if total > 0 else 100.0
+    pass_rate = (float(tot_p) * 100.0 / float(total)) if total > 0 else 0.0
     return {
         "schema_version": "1.0",
         "metadata": out_meta,

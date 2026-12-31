@@ -1,0 +1,178 @@
+# kirana: language=en
+## kiranareport.cli — Command-line argument parsing, validation & runner for the KiranaReport CLI.
+##
+## Parses positional input JSON paths regardless of flag order, suppresses the default HTML
+## path when `--json` or `--junit` is explicitly requested, validates file existence and JSON
+## report structure, and dispatches report generation.
+
+from kirana.path import exists, is_file, read_text
+from kirana.json import decode as json_decode
+from kiranareport import generate_reports
+
+def _starts_with(text: str, prefix: str) -> bool:
+    return text.length() >= prefix.length() and text[0 : prefix.length()] == prefix
+
+def _match_value_flag(arg: str, flag_name: str):
+    if arg == flag_name:
+        return {"kind": "next", "value": ""}
+    prefix = flag_name + "="
+    if _starts_with(arg, prefix):
+        return {"kind": "inline", "value": arg[prefix.length() : arg.length()]}
+    return none
+
+## Returns the formatted usage message for the `kiranareport` CLI.
+## @returns Multi-line usage string describing positional input and supported options.
+def usage_text() -> str:
+    return (
+        "KiranaReport CLI\n"
+        + "  Usage: kiranareport <input.json> [--html out.html] [--json out.json] "
+        + "[--junit out.xml] [--title T] [--description D] [--tested-by U]"
+    )
+
+## Parses raw CLI arguments into a normalized options dictionary.
+## Accepts `<input.json>` in any position relative to flags and defaults `--html` to
+## `"dist/reports/report.html"` only when neither `--html`, `--json`, nor `--junit` is specified.
+## @param args: List of CLI argument strings returned by `kirana.sys.argv()`.
+## @returns Options dict with `input_path`, `html_path`, `json_path`, `junit_path`,
+## `title`, `description`, `tested_by`, `show_help`, and `error`.
+def parse_cli_args(args: list) -> dict:
+    opts = {
+        "input_path": "",
+        "html_path": "",
+        "json_path": "",
+        "junit_path": "",
+        "title": "",
+        "description": "",
+        "tested_by": "",
+        "show_help": false,
+        "error": ""
+    }
+    has_html = false
+    positional_only = false
+    value_flags = [
+        ["--html", "html_path"],
+        ["--json", "json_path"],
+        ["--junit", "junit_path"],
+        ["--title", "title"],
+        ["--description", "description"],
+        ["--tested-by", "tested_by"]
+    ]
+    i = 0
+    n = args.length()
+    while i < n:
+        a = args[i]
+        if positional_only:
+            if opts["input_path"] != "":
+                opts["error"] = "Unexpected extra positional argument: " + a
+                return opts
+            opts["input_path"] = a
+            i = i + 1
+            continue
+        if a == "--":
+            positional_only = true
+            i = i + 1
+            continue
+        if a == "--help" or a == "-h":
+            opts["show_help"] = true
+            i = i + 1
+            continue
+        matched = false
+        for pair in value_flags:
+            fname = pair[0]
+            key = pair[1]
+            m = _match_value_flag(a, fname)
+            if m != none:
+                matched = true
+                if m["kind"] == "next":
+                    if i + 1 >= n:
+                        opts["error"] = "Missing value for option: " + fname
+                        return opts
+                    i = i + 1
+                    opts[key] = args[i]
+                else:
+                    opts[key] = m["value"]
+                if key == "html_path":
+                    has_html = true
+                break
+        if matched:
+            i = i + 1
+            continue
+        if _starts_with(a, "-"):
+            opts["error"] = "Unknown option: " + a
+            return opts
+        if opts["input_path"] != "":
+            opts["error"] = "Unexpected extra positional argument: " + a
+            return opts
+        opts["input_path"] = a
+        i = i + 1
+    if not has_html and opts["json_path"] == "" and opts["junit_path"] == "":
+        opts["html_path"] = "dist/reports/report.html"
+    return opts
+
+## Validates that a decoded JSON payload matches the expected KiranaReport top-level object shape.
+## @param report: Decoded JSON value from `kirana.json.decode()`.
+## @param in_path: Source file path included in error diagnostics.
+## @returns Empty string `""` when valid, or a descriptive error message otherwise.
+def validate_report_payload(report, in_path: str) -> str:
+    if type(report) != "dict":
+        return "Expected top-level JSON object in '" + in_path + "', got " + type(report)
+    if not report.contains("suites") or type(report["suites"]) != "list":
+        return "Invalid report schema in '" + in_path + "': required 'suites' JSON array is missing"
+    if report.contains("metadata") and type(report["metadata"]) != "dict":
+        return "Invalid report schema in '" + in_path + "': 'metadata' must be a JSON object"
+    return ""
+
+## Executes the KiranaReport CLI pipeline against `args` and returns a process exit status code.
+## @param args: CLI argument strings (e.g., from `kirana.sys.argv()`).
+## @returns `0` on success or `--help`; `1` on argument, I/O, JSON, or schema validation failure.
+def run_cli(args: list) -> int:
+    if args.length() == 0:
+        print(usage_text())
+        return 0
+    opts = parse_cli_args(args)
+    if opts["show_help"]:
+        print(usage_text())
+        return 0
+    if opts["error"] != "":
+        print("Error: " + opts["error"])
+        print(usage_text())
+        return 1
+    in_path = opts["input_path"]
+    if in_path == "":
+        print("Error: missing required <input.json> file path")
+        print(usage_text())
+        return 1
+    if opts["html_path"] == "" and opts["json_path"] == "" and opts["junit_path"] == "":
+        print("Error: at least one output path (--html, --json, or --junit) must be non-empty")
+        return 1
+    if not exists(in_path) or not is_file(in_path):
+        print("Error: input JSON file not found: " + in_path)
+        return 1
+    raw = ""
+    try:
+        raw = read_text(in_path)
+    except err:
+        print("Error: failed to read '" + in_path + "': " + str(err))
+        return 1
+    report = none
+    try:
+        report = json_decode(raw)
+    except err:
+        print("Error: invalid JSON in '" + in_path + "': " + str(err))
+        return 1
+    schema_err = validate_report_payload(report, in_path)
+    if schema_err != "":
+        print("Error: " + schema_err)
+        return 1
+    written = generate_reports(
+        report,
+        opts["html_path"],
+        opts["json_path"],
+        opts["junit_path"],
+        opts["title"],
+        opts["description"],
+        opts["tested_by"]
+    )
+    for p in written:
+        print("Generated report: " + p)
+    return 0

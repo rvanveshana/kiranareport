@@ -4,6 +4,7 @@
 ## Normalizes test run reports into the canonical KiranaReport v1.0 schema and writes
 ## UTF-8 JSON output files to disk.
 
+from kirana.path import write_text
 from kirana.json import encode as json_encode
 from kiranareport.schema import normalize_report, ensure_parent_dir
 
@@ -27,5 +28,5 @@ class JsonReporter:
         norm = normalize_report(report, self.title, self.description, self.tested_by)
         ensure_parent_dir(self.out_path)
         payload = json_encode(norm)
-        __kirana_write_text(self.out_path, payload + "\n")
+        write_text(self.out_path, payload + "\n")
         return self.out_path

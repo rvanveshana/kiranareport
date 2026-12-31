@@ -1,37 +1,16 @@
 # kirana: language=en
-# cli/main.krn — KiranaReport CLI: Render HTML, JSON & JUnit XML from `kirana test --json`.
+## cli.main — Standalone CLI entrypoint for rendering HTML, JSON & JUnit XML reports.
+##
+## Delegates argument parsing, file/schema validation, and multi-format rendering to
+## `kiranareport.cli.run_cli()` and exits with a non-zero status code on failure.
 
-from kirana.sys import argv
-from kirana.json import decode as json_decode
-from kiranareport import generate_reports
+from kirana.sys import argv, exit
+from kiranareport.cli import run_cli
 
-def _flag(args: list, name: str, fallback: str = "") -> str:
-    i = 0
-    while i < args.length():
-        if args[i] == name and i + 1 < args.length():
-            return args[i + 1]
-        i = i + 1
-    return fallback
-
+## Entry point for the `kiranareport` command-line executable.
 def main():
-    args = argv()
-    if args.length() < 1 or args[0] == "--help" or args[0] == "-h":
-        print("KiranaReport CLI")
-        print("  Usage: kiranareport <input.json> [--html out.html] [--json out.json] [--junit out.xml] [--title T] [--tested-by U]")
-        return none
-
-    in_path = args[0]
-    raw = __kirana_read_text(in_path)
-    report = json_decode(raw)
-    html_p = _flag(args, "--html", "dist/reports/report.html")
-    json_p = _flag(args, "--json", "")
-    junit_p = _flag(args, "--junit", "")
-    title = _flag(args, "--title", "")
-    desc = _flag(args, "--description", "")
-    tested_by = _flag(args, "--tested-by", "")
-
-    written = generate_reports(report, html_p, json_p, junit_p, title, desc, tested_by)
-    for p in written:
-        print("Generated report: " + p)
+    code = run_cli(argv())
+    if code != 0:
+        exit(code)
 
 main()

@@ -1,20 +1,37 @@
 # kirana: language=en
-# tests/kiranareport_test.krn — End-to-End Verification for KiranaTesting + KiranaReport (HTML, JSON, JUnit).
+## tests.kiranareport_test — End-to-End & Security Hardening Verification for KiranaReport.
+##
+## Verifies `kirana.testing` integration, stored-XSS escaping, status canonicalization,
+## SVG bar rounding with zero skipped cases, empty-suite 0.0% pass rate, negative/malformed
+## duration guards, XML 1.0 control-character stripping, JUnit `<system-out>`, and CLI parsing.
 
 from kirana.testing import (
     TestSuite, TestRunner, assert_eq, assert_ne, assert_true, assert_false,
     assert_none, assert_not_none, assert_almost_eq, assert_contains, assert_len,
     assert_gt, assert_lt, assert_raises, assert_raises_msg
 )
-from kirana.json import decode as json_decode
-from kiranareport import HtmlReporter, JsonReporter, JUnitReporter, MultiReporter
+from kirana.json import decode as json_decode, encode as json_encode
+from kirana.path import exists, read_text, write_text
+from kiranareport import (
+    HtmlReporter, JsonReporter, JUnitReporter, MultiReporter, normalize_report
+)
+from kiranareport.schema import canonical_status, esc_html, esc_xml, format_pct, ensure_parent_dir
+from kiranareport.html_theme import build_svg_bar
+from kiranareport.cli import parse_cli_args, run_cli
 
 def _assert_file_contains(path: str, needle: str):
-    if not __kirana_file_exists(path):
+    if not exists(path):
         raise "Missing generated report file: " + path
-    txt = __kirana_read_text(path)
+    txt = read_text(path)
     if txt.find(needle) < 0:
         raise "Expected '" + needle + "' in " + path
+
+def _assert_file_not_contains(path: str, needle: str):
+    if not exists(path):
+        raise "Missing generated report file: " + path
+    txt = read_text(path)
+    if txt.find(needle) >= 0:
+        raise "Did not expect '" + needle + "' in " + path
 
 def _test_math_assertions(suite):
     suite.log("Checking integer, float, and comparison assertions")
@@ -34,6 +51,226 @@ def _test_exception_assertions():
     assert_raises(lambda: assert_eq(1, 2))
     assert_raises_msg(lambda: assert_eq(1, 2), "expected 2, got 1")
 
+def _test_schema_and_status_canonicalization():
+    assert_eq(canonical_status("passed"), "passed")
+    assert_eq(canonical_status("failed"), "failed")
+    assert_eq(canonical_status("skipped"), "skipped")
+    assert_eq(canonical_status("error"), "error")
+    assert_eq(canonical_status("errored"), "error")
+    assert_eq(canonical_status("crash"), "error")
+    assert_eq(canonical_status("timeout"), "error")
+    assert_eq(canonical_status("'<script>alert(1)</script>"), "error")
+
+    empty = normalize_report({"suites": []})
+    assert_eq(empty["summary"]["total"], 0)
+    assert_almost_eq(empty["summary"]["pass_rate_pct"], 0.0, 0.0001)
+    assert_eq(format_pct(empty["summary"]["pass_rate_pct"]), "0.0%")
+    assert_eq(format_pct(77.7777), "77.8%")
+    assert_eq(format_pct(66.6666), "66.7%")
+    assert_eq(format_pct(99.96), "100.0%")
+    assert_eq(format_pct(-4.5), "0.0%")
+
+    malformed = {
+        "suites": [
+            "not-a-dict-suite",
+            42,
+            {
+                "name": "Guarded Suite",
+                "cases": [
+                    "not-a-dict-case",
+                    {"name": "neg_dur", "status": "passed", "duration_ms": -50},
+                    {"name": "str_dur", "status": "errored", "duration_ms": "25"},
+                    {"name": "bad_dur", "status": "timeout", "duration_ms": "oops"},
+                    {"name": "flt_dur", "status": "crash", "duration_ms": 12.9}
+                ]
+            }
+        ]
+    }
+    norm = normalize_report(malformed)
+    assert_eq(norm["summary"]["total"], 4)
+    assert_eq(norm["summary"]["passed"], 1)
+    assert_eq(norm["summary"]["errored"], 3)
+    assert_eq(norm["summary"]["duration_ms"], 37)
+    cases = norm["suites"][0]["cases"]
+    assert_eq(cases[0]["duration_ms"], 0)
+    assert_eq(cases[1]["status"], "error")
+    assert_eq(cases[2]["status"], "error")
+    assert_eq(cases[3]["status"], "error")
+
+def _test_xss_and_status_filter_alignment():
+    xss_payload = "' onclick='alert(1)'><script>alert('xss')</script>"
+    raw_report = {
+        "metadata": {
+            "title": "<script>alert('t')</script> Title",
+            "description": "<img src=x onerror=alert(1)>",
+            "tested_by": "ci\"'<b>bot</b>"
+        },
+        "suites": [
+            {
+                "name": "Suite <script>bad()</script>",
+                "cases": [
+                    {
+                        "name": "case " + xss_payload,
+                        "status": "errored",
+                        "duration_ms": 7,
+                        "error": "boom <script>evil()</script>",
+                        "logs": ["log <b>line</b> & 'quote'"]
+                    },
+                    {
+                        "name": "status xss injection",
+                        "status": xss_payload,
+                        "duration_ms": 3,
+                        "error": "unknown status",
+                        "logs": []
+                    }
+                ]
+            }
+        ]
+    }
+    html_out = ".kirana/artifacts/reports/xss_test.html"
+    HtmlReporter(html_out).on_run_end(raw_report)
+    _assert_file_not_contains(html_out, "<script>alert")
+    _assert_file_not_contains(html_out, "<script>bad()")
+    _assert_file_not_contains(html_out, "<script>evil()")
+    _assert_file_not_contains(html_out, "<img src=x onerror")
+    _assert_file_not_contains(html_out, "onclick='alert")
+    _assert_file_contains(html_out, "&lt;script&gt;alert(&#39;t&#39;)&lt;/script&gt;")
+    _assert_file_contains(html_out, "data-status='error'")
+    _assert_file_contains(html_out, "badge b-error")
+    _assert_file_contains(html_out, "setFilter('error',this)\">Error (2)")
+    _assert_file_contains(html_out, "toggleSuite(this)")
+    _assert_file_contains(html_out, "function toggleSuite(")
+    _assert_file_contains(html_out, ".suite.collapsed .case{display:none!important;}")
+    assert_eq(esc_html("<a&\"'>"), "&lt;a&amp;&quot;&#39;&gt;")
+
+def _test_svg_bar_zero_skipped_and_rounding():
+    bar_no_skip = build_svg_bar(2, 1, 0, 0)
+    assert_eq(bar_no_skip.find("#6366f1"), -1)
+    assert_contains(bar_no_skip, "width='666'")
+    assert_contains(bar_no_skip, "width='334'")
+
+    bar_three_way = build_svg_bar(1, 1, 1, 0)
+    assert_eq(bar_three_way.find("#6366f1"), -1)
+    assert_contains(bar_three_way, "fill='#10b981'")
+    assert_contains(bar_three_way, "fill='#f43f5e'")
+    assert_contains(bar_three_way, "fill='#f59e0b'")
+    assert_contains(bar_three_way, "width='334'")
+
+    bar_empty = build_svg_bar(0, 0, 0, 0)
+    assert_contains(bar_empty, "fill='#262f42'")
+
+    bar_all = build_svg_bar(1, 1, 1, 1)
+    assert_contains(bar_all, "fill='#6366f1'")
+
+def _test_junit_xml_control_chars_neg_dur_and_sysout():
+    ctrl_raw = json_decode("\"ok\\u0000\\u0007\\u0008\\t\\n\\u000b\\u000c\\r\\u000e\\u001fend<&>\"")
+    cleaned = esc_xml(ctrl_raw)
+    assert_contains(cleaned, "ok")
+    assert_contains(cleaned, "end&lt;&amp;&gt;")
+    assert_contains(cleaned, "\t")
+    assert_contains(cleaned, "\n")
+    assert_contains(cleaned, "\r")
+    assert_eq(cleaned.find(json_decode("\"\\u0000\"")), -1)
+    assert_eq(cleaned.find(json_decode("\"\\u0007\"")), -1)
+    assert_eq(cleaned.find(json_decode("\"\\u000b\"")), -1)
+    assert_eq(cleaned.find(json_decode("\"\\u000c\"")), -1)
+    assert_eq(cleaned.find(json_decode("\"\\u001f\"")), -1)
+
+    report = {
+        "metadata": {"title": "JUnit XML Edge Suite"},
+        "suites": [
+            {
+                "name": "XML Suite",
+                "cases": [
+                    {
+                        "name": "passed_with_logs",
+                        "status": "passed",
+                        "duration_ms": -25,
+                        "error": "",
+                        "logs": ["step 1 ok", ctrl_raw]
+                    },
+                    {
+                        "name": "failed_with_logs",
+                        "status": "failed",
+                        "duration_ms": 42,
+                        "error": "mismatch " + ctrl_raw,
+                        "logs": ["debug <tag> & detail"]
+                    },
+                    {
+                        "name": "passed_no_logs",
+                        "status": "passed",
+                        "duration_ms": 5,
+                        "error": "",
+                        "logs": []
+                    }
+                ]
+            }
+        ]
+    }
+    xml_out = ".kirana/artifacts/reports/junit_edge.xml"
+    JUnitReporter(xml_out).on_run_end(report)
+    _assert_file_contains(xml_out, "name=\"passed_with_logs\" time=\"0.000\"")
+    _assert_file_contains(xml_out, "<system-out>step 1 ok\n")
+    _assert_file_contains(xml_out, "debug &lt;tag&gt; &amp; detail</system-out>")
+    _assert_file_contains(xml_out, "name=\"passed_no_logs\" time=\"0.005\" />")
+    _assert_file_not_contains(xml_out, json_decode("\"\\u0007\""))
+    _assert_file_not_contains(xml_out, json_decode("\"\\u001f\""))
+
+def _test_cli_flag_order_defaults_and_validation():
+    sample_in = ".kirana/artifacts/cli_edge_in.json"
+    ensure_parent_dir(sample_in)
+    sample_payload = {
+        "metadata": {"title": "CLI Flag Order"},
+        "suites": [
+            {
+                "name": "CLI Suite",
+                "cases": [{"name": "ok_case", "status": "passed", "duration_ms": 4, "logs": []}]
+            }
+        ]
+    }
+    write_text(sample_in, json_encode(sample_payload) + "\n")
+
+    # Flag before positional input must work and suppress default --html
+    parsed_junit = parse_cli_args(["--junit", ".kirana/artifacts/cli_only.xml", sample_in])
+    assert_eq(parsed_junit["error"], "")
+    assert_eq(parsed_junit["input_path"], sample_in)
+    assert_eq(parsed_junit["junit_path"], ".kirana/artifacts/cli_only.xml")
+    assert_eq(parsed_junit["html_path"], "")
+
+    parsed_json = parse_cli_args(["--json=.kirana/artifacts/cli_only.json", sample_in])
+    assert_eq(parsed_json["error"], "")
+    assert_eq(parsed_json["json_path"], ".kirana/artifacts/cli_only.json")
+    assert_eq(parsed_json["html_path"], "")
+
+    parsed_default = parse_cli_args([sample_in])
+    assert_eq(parsed_default["html_path"], "dist/reports/report.html")
+
+    # Execute CLI with flag before positional input
+    out_xml = ".kirana/artifacts/cli_reordered.xml"
+    rc_ok = run_cli(["--junit", out_xml, "--title", "Reordered Title", sample_in])
+    assert_eq(rc_ok, 0)
+    _assert_file_contains(out_xml, "Reordered Title")
+
+    # Error handling: missing file, invalid JSON, non-dict JSON, missing suites, bad flag
+    assert_eq(run_cli([".kirana/artifacts/does_not_exist_999.json"]), 1)
+
+    bad_json_path = ".kirana/artifacts/cli_bad.json"
+    write_text(bad_json_path, "{not valid json")
+    assert_eq(run_cli([bad_json_path]), 1)
+
+    arr_json_path = ".kirana/artifacts/cli_array.json"
+    write_text(arr_json_path, "[1, 2, 3]")
+    assert_eq(run_cli([arr_json_path]), 1)
+
+    no_suites_path = ".kirana/artifacts/cli_nosuites.json"
+    write_text(no_suites_path, "{\"metadata\": {}}")
+    assert_eq(run_cli([no_suites_path]), 1)
+
+    assert_eq(run_cli(["--unknown-flag", sample_in]), 1)
+    assert_eq(run_cli(["--junit"]), 1)
+    assert_eq(run_cli(["--help"]), 0)
+
+## Runs the full KiranaReport verification suite covering reporters, security, XML, and CLI.
 def main():
     hooks_log = []
     math_suite = TestSuite("Math & Assertions", "Core numeric and collection assertions")
@@ -79,9 +316,17 @@ def main():
     _assert_file_contains(json_out, "\"schema_version\":\"1.0\"")
     _assert_file_contains(junit_out, "<testsuites")
     _assert_file_contains(junit_out, "<failure")
+    _assert_file_contains(junit_out, "<system-out>Checking integer, float, and comparison assertions</system-out>")
 
-    parsed = json_decode(__kirana_read_text(json_out))
+    parsed = json_decode(read_text(json_out))
     assert_eq(parsed["summary"]["total"], 9)
-    print("KiranaReport Test PASS | total=9 passed=7 failed=1 skipped=1 | HTML + JSON + JUnit verified")
+
+    _test_schema_and_status_canonicalization()
+    _test_xss_and_status_filter_alignment()
+    _test_svg_bar_zero_skipped_and_rounding()
+    _test_junit_xml_control_chars_neg_dur_and_sysout()
+    _test_cli_flag_order_defaults_and_validation()
+
+    print("KiranaReport Test PASS | All core, XSS, SVG, JUnit XML & CLI suites verified")
 
 main()
