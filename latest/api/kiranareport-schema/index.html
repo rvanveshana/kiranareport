@@ -14,15 +14,15 @@ and `normalize_report()` to standardize raw test runner dictionaries across all 
 <a href="../../">Home</a>
 <h3>Documentation Guides</h3>
 <a href="../../guides/architecture/">Architecture</a>
-<a href="../../guides/reporters-and-ci-integration/">Reporters And Ci Integration</a>
 <a href="../../guides/use-cases-and-advantages/">Use Cases And Advantages</a>
+<a href="../../guides/reporters-and-ci-integration/">Reporters And Ci Integration</a>
 <h3>API Reference</h3>
 <a href="../../api/kiranareport/">kiranareport</a>
-<a href="../../api/kiranareport-html-theme/">kiranareport.html_theme</a>
-<a href="../../api/kiranareport-json-reporter/">kiranareport.json_reporter</a>
-<a class="active" href="../../api/kiranareport-schema/">kiranareport.schema</a>
 <a href="../../api/kiranareport-junit-reporter/">kiranareport.junit_reporter</a>
-<a href="../../api/kiranareport-html-reporter/">kiranareport.html_reporter</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>kiranareport.schema</code></h1></div>
+<a href="../../api/kiranareport-json-reporter/">kiranareport.json_reporter</a>
+<a href="../../api/kiranareport-html-theme/">kiranareport.html_theme</a>
+<a href="../../api/kiranareport-html-reporter/">kiranareport.html_reporter</a>
+<a class="active" href="../../api/kiranareport-schema/">kiranareport.schema</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>kiranareport.schema</code></h1></div>
 <div class="kdoc-summary"><p>kiranareport.schema — Canonical TestRunReport v1.0 normalization, KPI metrics &amp; escaping helpers.</p>
 <p>Provides recursive directory creation, HTML/XML entity escaping, percentage formatting,</p>
 <p>and <code>normalize_report()</code> to standardize raw test runner dictionaries across all reporters.</p></div>
@@ -76,7 +76,7 @@ and `normalize_report()` to standardize raw test runner dictionaries across all 
 <tr><td><code>tested_by</code></td><td>Optional tester/CI label override (defaults to metadata value or <code>&quot;KiranaLang&quot;</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Canonical report dict containing <code>&quot;schema_version&quot;</code>, <code>&quot;metadata&quot;</code>, <code>&quot;summary&quot;</code>, and <code>&quot;suites&quot;</code>.</span></div>
-</section><div class="pager"><a class="pager-card" href="../../api/kiranareport-json-reporter/"><small>&larr; Previous</small><strong>kiranareport.json_reporter</strong></a><a class="pager-card right" href="../../api/kiranareport-junit-reporter/"><small>Next &rarr;</small><strong>kiranareport.junit_reporter</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranareport/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
+</section><div class="pager"><a class="pager-card" href="../../api/kiranareport-html-reporter/"><small>&larr; Previous</small><strong>kiranareport.html_reporter</strong></a><div></div></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranareport/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
 <a class="toc-h2" href="#functions">Functions</a>
 <a class="toc-h3" href="#fn-ensure_dir">ensure_dir()</a>
 <a class="toc-h3" href="#fn-ensure_parent_dir">ensure_parent_dir()</a>

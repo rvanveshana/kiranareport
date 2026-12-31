@@ -2,15 +2,15 @@
 <a href="../../">Home</a>
 <h3>Documentation Guides</h3>
 <a href="../../guides/architecture/">Architecture</a>
-<a class="active" href="../../guides/reporters-and-ci-integration/">Reporters And Ci Integration</a>
 <a href="../../guides/use-cases-and-advantages/">Use Cases And Advantages</a>
+<a class="active" href="../../guides/reporters-and-ci-integration/">Reporters And Ci Integration</a>
 <h3>API Reference</h3>
 <a href="../../api/kiranareport/">kiranareport</a>
-<a href="../../api/kiranareport-html-theme/">kiranareport.html_theme</a>
-<a href="../../api/kiranareport-json-reporter/">kiranareport.json_reporter</a>
-<a href="../../api/kiranareport-schema/">kiranareport.schema</a>
 <a href="../../api/kiranareport-junit-reporter/">kiranareport.junit_reporter</a>
-<a href="../../api/kiranareport-html-reporter/">kiranareport.html_reporter</a></aside><main><h1>Test Reporters, Canonical Schema &amp; CI Integration Guide</h1>
+<a href="../../api/kiranareport-json-reporter/">kiranareport.json_reporter</a>
+<a href="../../api/kiranareport-html-theme/">kiranareport.html_theme</a>
+<a href="../../api/kiranareport-html-reporter/">kiranareport.html_reporter</a>
+<a href="../../api/kiranareport-schema/">kiranareport.schema</a></aside><main><h1>Test Reporters, Canonical Schema &amp; CI Integration Guide</h1>
 <p>Generate interactive offline HTML dashboards, canonical v1.0 JSON metrics, and JUnit XML artifacts from <code>kirana.testing</code> suites and publish them automatically in GitHub Actions.</p>
 <p><strong>KiranaReport</strong> connects directly to <code>kirana.testing</code> (<code>TestSuite</code> and <code>TestRunner</code>) as well as <code>kirana test --json</code> output to emit three synchronized report formats—with <strong>zero external CDNs, zero Node.js/Python dependencies, and full VM + Native AOT parity</strong>.</p>
 <div class="mermaid-card"><div class="mermaid">flowchart LR
@@ -501,7 +501,7 @@ jobs:
 <li>Review the internal module breakdown in <a href="../../guides/architecture/">Architecture &amp; Canonical Schema</a>.</li>
 <li>See real-world enterprise QA and regression workflows in <a href="../../guides/use-cases-and-advantages/">Use Cases &amp; Advantages</a>.</li>
 <li>Browse every class and helper signature in the <a href="../api/kiranareport/">API Reference</a>.</li>
-</ul><div class="pager"><a class="pager-card" href="../../guides/architecture/"><small>&larr; Previous</small><strong>Architecture</strong></a><a class="pager-card right" href="../../guides/use-cases-and-advantages/"><small>Next &rarr;</small><strong>Use Cases And Advantages</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranareport/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
+</ul><div class="pager"><a class="pager-card" href="../../guides/use-cases-and-advantages/"><small>&larr; Previous</small><strong>Use Cases And Advantages</strong></a><a class="pager-card right" href="../../api/kiranareport/"><small>Next &rarr;</small><strong>kiranareport</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranareport/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
 <a class="toc-h2" href="#reporter-classes-helpers-overview">Reporter Classes &amp; Helpers Overview</a>
 <a class="toc-h2" href="#1-htmlreporter-offline-interactive-dashboard">1. HtmlReporter — Offline Interactive Dashboard</a>
 <a class="toc-h3" href="#built-in-dashboard-features">Built-In Dashboard Features</a>
