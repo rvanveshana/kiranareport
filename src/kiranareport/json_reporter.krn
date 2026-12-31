@@ -1,16 +1,28 @@
 # kirana: language=en
-# src/kiranareport/json_reporter.krn — Structured JSON Test Reporter (CI & Dashboard Ready).
+## kiranareport.json_reporter — Structured JSON test reporter for CI and dashboards.
+##
+## Normalizes test run reports into the canonical KiranaReport v1.0 schema and writes
+## UTF-8 JSON output files to disk.
 
 from kirana.json import encode as json_encode
 from kiranareport.schema import normalize_report, ensure_parent_dir
 
+## Serializes normalized test run reports to structured JSON files.
 class JsonReporter:
+    ## Configures a `JsonReporter` with output file path and optional metadata overrides.
+    ## @param out_path: Destination `.json` file path.
+    ## @param title: Optional report title overriding input report metadata.
+    ## @param description: Optional report description overriding input report metadata.
+    ## @param tested_by: Optional runner/author label overriding input report metadata.
     def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
         self.out_path = out_path
         self.title = title
         self.description = description
         self.tested_by = tested_by
 
+    ## Normalizes `report`, encodes it as JSON, and writes it to `self.out_path`.
+    ## @param report: Raw or normalized test run report dictionary.
+    ## @returns Output path (`self.out_path`) of the generated `.json` report.
     def on_run_end(report: dict) -> str:
         norm = normalize_report(report, self.title, self.description, self.tested_by)
         ensure_parent_dir(self.out_path)

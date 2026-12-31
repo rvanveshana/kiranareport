@@ -1,6 +1,11 @@
 # kirana: language=en
-# src/kiranareport/html_theme.krn — Offline CSS, Pure-SVG Breakdown Bar & Interactive JS for HTML Reports.
+## kiranareport.html_theme — Offline CSS, pure-SVG breakdown bar & interactive JS for HTML reports.
+##
+## Supplies the embedded dark/light stylesheet, proportional SVG status bar generator,
+## and client-side search/filter/theme script used by `HtmlReporter`.
 
+## Returns the inline CSS stylesheet for the KiranaReport HTML dashboard (dark and light themes).
+## @returns Minified CSS string suitable for embedding in a `<style>` element.
 def report_css() -> str:
     return "".join([
         ":root{--bg:#0b0e14;--surface:#131722;--surface2:#1b2130;--border:#262f42;--text:#eef2f8;--muted:#94a3b8;--pass:#10b981;--fail:#f43f5e;--err:#f59e0b;--skip:#6366f1;--term:#07090e;}",
@@ -40,6 +45,13 @@ def report_css() -> str:
         ".foot{text-align:center;font-size:12px;color:var(--muted);padding:8px;}"
     ])
 
+## Builds an inline stacked SVG bar proportionally representing passed, failed, errored, and skipped counts.
+## Renders a neutral placeholder bar when the total count is `<= 0`.
+## @param passed: Number of passed test cases.
+## @param failed: Number of failed test cases.
+## @param errored: Number of errored test cases.
+## @param skipped: Number of skipped test cases.
+## @returns Self-contained `<svg>` markup string.
 def build_svg_bar(passed: int, failed: int, errored: int, skipped: int) -> str:
     total = passed + failed + errored + skipped
     if total <= 0:
@@ -64,6 +76,8 @@ def build_svg_bar(passed: int, failed: int, errored: int, skipped: int) -> str:
     parts.append("</svg>")
     return "".join(parts)
 
+## Returns the inline JavaScript for status-pill filtering, case-name search, and light/dark theme toggling.
+## @returns JavaScript source string suitable for embedding in a `<script>` element.
 def report_js() -> str:
     return "".join([
         "let curFilter='all';",

@@ -1,8 +1,13 @@
 # kirana: language=en
-# src/kiranareport/schema.krn — Canonical TestRunReport normalization, KPI metrics & escaping helpers.
+## kiranareport.schema — Canonical TestRunReport v1.0 normalization, KPI metrics & escaping helpers.
+##
+## Provides recursive directory creation, HTML/XML entity escaping, percentage formatting,
+## and `normalize_report()` to standardize raw test runner dictionaries across all reporters.
 
 from kirana.time import now_ms
 
+## Recursively creates `path` and any missing parent directories if they do not already exist.
+## @param path: Directory path to ensure exists.
 def ensure_dir(path: str):
     if path == "" or path == "." or __kirana_file_exists(path):
         return none
@@ -12,11 +17,16 @@ def ensure_dir(path: str):
     if not __kirana_file_exists(path):
         __kirana_file_mkdir(path)
 
+## Ensures the parent directory of `file_path` exists before writing a report file.
+## @param file_path: Target file path whose parent directory should be created if missing.
 def ensure_parent_dir(file_path: str):
     parent = __kirana_dirname(file_path)
     if parent != "" and parent != file_path:
         ensure_dir(parent)
 
+## Escapes HTML special characters (`&`, `<`, `>`, `"`, `'`) into character entities.
+## @param raw: Input string to escape.
+## @returns HTML-escaped string.
 def esc_html(raw: str) -> str:
     s = str(raw)
     s = s.replace("&", "&amp;")
@@ -26,9 +36,15 @@ def esc_html(raw: str) -> str:
     s = s.replace("'", "&#39;")
     return s
 
+## Escapes XML special characters (`&`, `<`, `>`, `"`, `'`) into character entities.
+## @param raw: Input string to escape.
+## @returns XML-escaped string.
 def esc_xml(raw: str) -> str:
     return esc_html(raw)
 
+## Formats a percentage float with one decimal digit and a trailing `%` sign (e.g., `"95.5%"`).
+## @param val: Percentage value to format.
+## @returns Formatted percentage string.
 def format_pct(val: float) -> str:
     whole = int(val)
     frac = int((val - float(whole)) * 10.0)
@@ -36,6 +52,13 @@ def format_pct(val: float) -> str:
         frac = 0
     return str(whole) + "." + str(frac) + "%"
 
+## Normalizes a raw test run report dictionary into the canonical KiranaReport `1.0` schema.
+## Populates default metadata, standardizes suite and case entries, and aggregates summary counts, pass rate, and duration.
+## @param report: Raw test run report dict with optional `"metadata"` and `"suites"` keys.
+## @param title: Optional report title override (defaults to metadata title or `"Kirana Test Report"`).
+## @param description: Optional run description override (defaults to metadata description or `""`).
+## @param tested_by: Optional tester/CI label override (defaults to metadata value or `"KiranaLang"`).
+## @returns Canonical report dict containing `"schema_version"`, `"metadata"`, `"summary"`, and `"suites"`.
 def normalize_report(report: dict, title: str = "", description: str = "", tested_by: str = "") -> dict:
     meta = report["metadata"] if report.contains("metadata") and type(report["metadata"]) == "dict" else {}
     out_meta = {

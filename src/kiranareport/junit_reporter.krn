@@ -1,5 +1,8 @@
 # kirana: language=en
-# src/kiranareport/junit_reporter.krn — Standard JUnit XML Reporter for GitHub Actions / Jenkins.
+## kiranareport.junit_reporter — Standard JUnit XML test reporter for GitHub Actions / Jenkins.
+##
+## Emits JUnit `<testsuites>` / `<testsuite>` / `<testcase>` XML artifacts with millisecond
+## durations converted to seconds and XML-escaped test names and error messages.
 
 from kiranareport.schema import normalize_report, ensure_parent_dir, esc_xml
 
@@ -9,11 +12,18 @@ def _ms_to_sec_str(ms: int) -> str:
     pad = "00" if rem < 10 else ("0" if rem < 100 else "")
     return str(sec) + "." + pad + str(rem)
 
+## Emits standard JUnit XML artifacts compatible with GitHub Actions, GitLab CI, and Jenkins.
 class JUnitReporter:
+    ## Configures a `JUnitReporter` with output file path and optional root suite title override.
+    ## @param out_path: Destination `.xml` file path.
+    ## @param title: Optional `name` attribute override for the root `<testsuites>` element.
     def __init__(out_path: str, title: str = ""):
         self.out_path = out_path
         self.title = title
 
+    ## Normalizes `report`, renders JUnit XML, and writes it to `self.out_path`.
+    ## @param report: Raw or normalized test run report dictionary.
+    ## @returns Output path (`self.out_path`) of the generated `.xml` report.
     def on_run_end(report: dict) -> str:
         norm = normalize_report(report, self.title)
         s = norm["summary"]

@@ -1,5 +1,8 @@
 # kirana: language=en
-# src/kiranareport/html_reporter.krn — Interactive Offline Single-File HTML Test Report (HTMLTestRunner-rv inspired).
+## kiranareport.html_reporter — Interactive offline single-file HTML test report generator.
+##
+## Renders normalized test run reports into self-contained dark/light HTML dashboards
+## with KPI summary cards, an inline SVG breakdown bar, status filter pills, and live search.
 
 from kiranareport.schema import normalize_report, ensure_parent_dir, esc_html, format_pct
 from kiranareport.html_theme import report_css, build_svg_bar, report_js
@@ -32,13 +35,22 @@ def _render_suite(su: dict) -> str:
     out.append("</section>")
     return "".join(out)
 
+## Generates a self-contained offline HTML test report dashboard with interactive filtering and theme toggle.
 class HtmlReporter:
+    ## Configures an `HtmlReporter` with output file path and optional metadata overrides.
+    ## @param out_path: Destination `.html` file path.
+    ## @param title: Optional report heading overriding input report metadata.
+    ## @param description: Optional subtitle or run summary overriding input report metadata.
+    ## @param tested_by: Optional runner/author label overriding input report metadata.
     def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
         self.out_path = out_path
         self.title = title
         self.description = description
         self.tested_by = tested_by
 
+    ## Normalizes `report`, renders the single-file HTML dashboard, and writes it to `self.out_path`.
+    ## @param report: Raw or normalized test run report dictionary.
+    ## @returns Output path (`self.out_path`) of the generated `.html` report.
     def on_run_end(report: dict) -> str:
         norm = normalize_report(report, self.title, self.description, self.tested_by)
         m = norm["metadata"]
