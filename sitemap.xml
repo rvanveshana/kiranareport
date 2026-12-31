@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>https://rvanveshana.github.io/kiranareport/latest/</loc><priority>1.0</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranareport/latest/guides/architecture/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranareport/latest/guides/use-cases-and-advantages/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranareport/latest/guides/reporters-and-ci-integration/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranareport/latest/guides/use-cases-and-advantages/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport-junit-reporter/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport-json-reporter/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport-html-theme/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport-html-reporter/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport-json-reporter/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport-schema/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport-junit-reporter/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranareport/latest/api/kiranareport-html-reporter/</loc><priority>0.8</priority></url>
 </urlset>
