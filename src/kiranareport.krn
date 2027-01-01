@@ -1,20 +1,66 @@
 # kirana: language=en
-## kiranareport — Interactive HTML, Structured JSON & JUnit XML Test Reporters for KiranaLang.
+## kiranareport — Offline HTML, Structured JSON, and JUnit XML Test Reporters for KiranaLang.
 ##
-## Connects directly to `kirana.testing` test suites (`suite.to_report()`) to emit offline
-## single-file HTML dashboards, machine-readable JSON metrics, and CI JUnit XML artifacts.
+## Public facade over the KiranaReport reporting pipeline. Connects directly to
+## `kirana.testing.TestRunner` or post-processes JSON files emitted by
+## `kirana test --json` into three synchronized outputs:
+## - Single-file offline HTML dashboards (`HtmlReporter`)
+## - Canonical schema v1.0 JSON metrics (`JsonReporter`)
+## - Spec-compliant XML 1.0 JUnit artifacts (`JUnitReporter`)
+##
+## @see kiranareport.schema.normalize_report
+## @see kiranareport.cli.run_cli
 
 from kiranareport.schema import normalize_report as _norm_report
 from kiranareport.json_reporter import JsonReporter as _JsonRep
 from kiranareport.html_reporter import HtmlReporter as _HtmlRep
 from kiranareport.junit_reporter import JUnitReporter as _JUnitRep
 
-## Normalizes raw `kirana.testing` report dictionaries into the canonical KiranaReport v1.0 schema.
-## @param report: Raw report dict from `TestSuite.to_report()` or `kirana test --json`.
-## @param title: Optional report title displayed in HTML/JUnit headers.
-## @param description: Optional test run description.
-## @param tested_by: Optional engineer or CI runner name.
-## @returns Normalized report dictionary with summary counts and duration totals.
+## Normalizes a raw test report dictionary into the canonical KiranaReport v1.0 schema.
+##
+## Populates fallback metadata (`"Kirana Test Report"` title and `"KiranaLang"` tester
+## when omitted), maps every case status to the closed enum
+## `{"passed", "failed", "skipped", "error"}`, clamps negative or unparseable durations
+## to `0`, coerces log entries to strings, and recalculates suite and run-level totals.
+## Empty runs (`total == 0`) always report `pass_rate_pct = 0.0`.
+##
+## @param report: Raw or already-normalized report dictionary containing optional
+## `"metadata"` and `"suites"` keys. Non-dict inputs are treated as `{}`.
+## @param title: Optional report title overriding `report["metadata"]["title"]`.
+## @param description: Optional run description overriding `report["metadata"]["description"]`.
+## @param tested_by: Optional engineer or CI runner label overriding `report["metadata"]["tested_by"]`.
+## @returns Canonical report dictionary with `"schema_version"`, `"metadata"`, `"summary"`, and `"suites"`.
+## @note `metadata["generated_ms"]` is stamped with `kirana.time.now_ms()` on every call.
+## @see kiranareport.schema.canonical_status
+## @example Normalize a raw dictionary with metadata overrides
+## ```kirana
+## from kiranareport import normalize_report
+##
+## raw = {
+##     "suites": [{
+##         "name": "Auth",
+##         "cases": [{"name": "issues token", "status": "passed", "duration_ms": 12}]
+##     }]
+## }
+## norm = normalize_report(raw, title="Auth CI", tested_by="GitHub Actions")
+## print(norm["schema_version"], norm["summary"]["pass_rate_pct"])
+## ```
+## @example Handle empty suites and non-standard statuses
+## ```kirana
+## from kiranareport import normalize_report
+##
+## empty = normalize_report({"suites": []})
+## print(empty["summary"]["pass_rate_pct"])  # 0.0
+##
+## edge = normalize_report({
+##     "suites": [{
+##         "name": "Fuzz",
+##         "cases": [{"name": "timeout case", "status": "timeout", "duration_ms": -5}]
+##     }]
+## })
+## print(edge["suites"][0]["cases"][0]["status"])       # "error"
+## print(edge["suites"][0]["cases"][0]["duration_ms"])  # 0
+## ```
 def normalize_report(
     report: dict,
     title: str = "",
@@ -23,77 +69,235 @@ def normalize_report(
 ) -> dict:
     return _norm_report(report, title, description, tested_by)
 
-## Generates a self-contained dark/light HTML test report dashboard with pass/fail filter pills.
+## Generates a self-contained, offline HTML5 test report dashboard.
+##
+## Embeds all CSS, pure-SVG status distribution markup, and vanilla JavaScript directly
+## into a single `.html` file with zero external CDN requests. Escapes all interpolated
+## metadata, suite names, case names, statuses, logs, and error messages with `esc_html()`
+## to prevent stored XSS.
+##
+## @see kiranareport.html_reporter.HtmlReporter
+## @see kiranareport.html_theme.build_svg_bar
 class HtmlReporter:
     ## Configures an HTML reporter writing to `out_path`.
+    ##
+    ## Missing parent directories are created automatically when `on_run_end()` runs.
+    ## Non-empty `title`, `description`, and `tested_by` values override the corresponding
+    ## keys in `report["metadata"]`.
+    ##
     ## @param out_path: Destination `.html` file path.
-    ## @param title: Report heading shown in the dashboard header.
-    ## @param description: Subtitle or environment summary.
-    ## @param tested_by: Author or CI pipeline label.
+    ## @param title: Optional report heading shown in `<title>` and the dashboard header.
+    ## @param description: Optional subtitle or environment description.
+    ## @param tested_by: Optional author or CI pipeline label.
+    ## @example Configure an HTML reporter with explicit CI metadata
+    ## ```kirana
+    ## from kiranareport import HtmlReporter
+    ##
+    ## rep = HtmlReporter(
+    ##     "dist/reports/nightly.html",
+    ##     title="Nightly Regression",
+    ##     description="Linux x86_64 AOT",
+    ##     tested_by="GitHub Actions"
+    ## )
+    ## ```
+    ## @example Inherit metadata directly from TestRunner
+    ## ```kirana
+    ## from kiranareport import HtmlReporter
+    ##
+    ## rep = HtmlReporter("dist/reports/report.html")
+    ## ```
     def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
         self._impl = _HtmlRep(out_path, title, description, tested_by)
 
-    ## Renders the HTML dashboard file from a completed test report dictionary.
-    ## @param report: Test run report dictionary.
-    ## @returns Path to the generated `.html` file.
+    ## Normalizes `report` and writes the single-file HTML dashboard to `out_path`.
+    ##
+    ## Overwrites any existing file at `out_path`. Safe to pass directly to
+    ## `kirana.testing.TestRunner.add_reporter()` or invoke manually on decoded JSON.
+    ##
+    ## @param report: Raw or canonical test run report dictionary.
+    ## @returns Destination `.html` file path written to disk.
+    ## @example Attach to TestRunner
+    ## ```kirana
+    ## from kirana.testing import TestSuite, TestRunner, assert_eq
+    ## from kiranareport import HtmlReporter
+    ##
+    ## suite = TestSuite("Billing")
+    ## suite.test("adds tax", lambda: assert_eq(100 + 18, 118))
+    ## runner = TestRunner("Billing Suite", "PR Check", "CI")
+    ## runner.add(suite).add_reporter(HtmlReporter("dist/reports/report.html"))
+    ## runner.run()
+    ## ```
+    ## @example Render a standalone report dictionary directly
+    ## ```kirana
+    ## from kiranareport import HtmlReporter
+    ##
+    ## path = HtmlReporter("dist/reports/custom.html", title="Smoke").on_run_end({"suites": []})
+    ## print("Wrote:", path)
+    ## ```
     def on_run_end(report: dict) -> str:
         return self._impl.on_run_end(report)
 
-## Generates a structured JSON test report suitable for dashboards and regression tracking.
+## Generates a canonical KiranaReport v1.0 JSON report file.
+##
+## Produces a single-line UTF-8 JSON document terminated by `\n`, ready for downstream
+## trend tracking, pass-rate regression gates, and archival in CI pipelines.
+##
+## @see kiranareport.json_reporter.JsonReporter
+## @see normalize_report
 class JsonReporter:
     ## Configures a JSON reporter writing to `out_path`.
+    ##
+    ## Missing parent directories are created automatically when `on_run_end()` runs.
+    ##
     ## @param out_path: Destination `.json` file path.
-    ## @param title: Optional run title.
-    ## @param description: Optional run description.
-    ## @param tested_by: Optional tester/CI identifier.
+    ## @param title: Optional report title override.
+    ## @param description: Optional run description override.
+    ## @param tested_by: Optional tester or CI identifier override.
+    ## @example Create a JSON reporter with metadata overrides
+    ## ```kirana
+    ## from kiranareport import JsonReporter
+    ##
+    ## rep = JsonReporter("dist/reports/report.json", title="API Suite", tested_by="CI")
+    ## ```
     def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
         self._impl = _JsonRep(out_path, title, description, tested_by)
 
-    ## Serializes the normalized report dictionary to JSON on disk.
-    ## @param report: Test run report dictionary.
-    ## @returns Path to the generated `.json` file.
+    ## Normalizes `report` into schema v1.0 and writes UTF-8 JSON to `out_path`.
+    ##
+    ## @param report: Raw or canonical test run report dictionary.
+    ## @returns Destination `.json` file path written to disk.
+    ## @example Emit and re-parse canonical JSON metrics
+    ## ```kirana
+    ## from kirana.json import decode
+    ## from kirana.path import read_text
+    ## from kiranareport import JsonReporter
+    ##
+    ## path = JsonReporter("dist/reports/metrics.json", title="Core").on_run_end({"suites": []})
+    ## data = decode(read_text(path))
+    ## print(data["schema_version"], data["summary"]["total"])
+    ## ```
     def on_run_end(report: dict) -> str:
         return self._impl.on_run_end(report)
 
-## Generates a standard JUnit XML artifact compatible with GitHub Actions, GitLab CI, and Jenkins.
+## Generates an XML 1.0 JUnit report compatible with GitHub Actions, GitLab CI, and Jenkins.
+##
+## Maps canonical case statuses (`passed`, `failed`, `error`, `skipped`) to standard JUnit
+## `<testcase>` children, strips illegal XML 1.0 control characters, formats clamped
+## millisecond durations as 3-decimal seconds, and captures case logs inside `<system-out>`.
+##
+## @see kiranareport.junit_reporter.JUnitReporter
+## @see kiranareport.schema.esc_xml
 class JUnitReporter:
     ## Configures a JUnit XML reporter writing to `out_path`.
+    ##
     ## @param out_path: Destination `.xml` file path.
-    ## @param title: Test suite name attribute in XML.
+    ## @param title: Optional override for the root `<testsuites name="...">` attribute.
+    ## @example Create a JUnit reporter for CI test annotations
+    ## ```kirana
+    ## from kiranareport import JUnitReporter
+    ##
+    ## rep = JUnitReporter("dist/reports/junit.xml", title="Backend CI")
+    ## ```
     def __init__(out_path: str, title: str = ""):
         self._impl = _JUnitRep(out_path, title)
 
-    ## Writes the JUnit XML report to disk.
-    ## @param report: Test run report dictionary.
-    ## @returns Path to the generated `.xml` file.
+    ## Normalizes `report` and writes spec-compliant JUnit XML to `out_path`.
+    ##
+    ## @param report: Raw or canonical test run report dictionary.
+    ## @returns Destination `.xml` file path written to disk.
+    ## @example Write JUnit XML from a raw test dictionary
+    ## ```kirana
+    ## from kiranareport import JUnitReporter
+    ##
+    ## raw = {"suites": [{"name": "CLI", "cases": [{"name": "exits zero", "status": "passed", "duration_ms": 5}]}]}
+    ## path = JUnitReporter("dist/reports/junit.xml", title="CLI Tests").on_run_end(raw)
+    ## print("Wrote JUnit XML:", path)
+    ## ```
     def on_run_end(report: dict) -> str:
         return self._impl.on_run_end(report)
 
-## Dispatches a single test report to multiple reporters (`HtmlReporter`, `JsonReporter`, `JUnitReporter`) in one call.
+## Dispatches a single completed test report to multiple reporters in sequence.
+##
+## Useful when registering several output formats on a `kirana.testing.TestRunner`
+## through a single `runner.add_reporter(...)` call.
+##
+## @see generate_reports
 class MultiReporter:
-    ## Initializes a composite reporter over a list of reporter instances.
-    ## @param reporters: List of reporter objects implementing `on_run_end(report)`.
+    ## Initializes a composite reporter over an ordered list of reporter instances.
+    ##
+    ## @param reporters: List of reporter objects, each implementing `on_run_end(report)`.
+    ## @example Combine HTML, JSON, and JUnit reporters
+    ## ```kirana
+    ## from kiranareport import HtmlReporter, JsonReporter, JUnitReporter, MultiReporter
+    ##
+    ## multi = MultiReporter([
+    ##     HtmlReporter("dist/reports/report.html"),
+    ##     JsonReporter("dist/reports/report.json"),
+    ##     JUnitReporter("dist/reports/junit.xml")
+    ## ])
+    ## ```
     def __init__(reporters: list):
         self.reporters = reporters
 
-    ## Invokes every configured reporter and returns all written output paths.
-    ## @param report: Completed test report dictionary.
-    ## @returns List of written file paths.
+    ## Invokes `on_run_end(report)` on every configured reporter in order.
+    ##
+    ## @param report: Completed test run report dictionary.
+    ## @returns List of written file paths in the same order as `self.reporters`.
+    ## @example Fan out a report and inspect generated paths
+    ## ```kirana
+    ## from kiranareport import HtmlReporter, JUnitReporter, MultiReporter
+    ##
+    ## multi = MultiReporter([
+    ##     HtmlReporter("dist/reports/report.html"),
+    ##     JUnitReporter("dist/reports/junit.xml")
+    ## ])
+    ## written = multi.on_run_end({"suites": []})
+    ## for p in written:
+    ##     print("Generated:", p)
+    ## ```
     def on_run_end(report: dict) -> list:
         written = []
         for r in self.reporters:
             written.append(r.on_run_end(report))
         return written
 
-## One-call convenience helper to emit HTML, JSON, and/or JUnit XML reports simultaneously.
-## @param report: Completed test report dictionary.
-## @param html_path: Optional destination `.html` path (skipped when empty).
-## @param json_path: Optional destination `.json` path (skipped when empty).
-## @param junit_path: Optional destination `.xml` path (skipped when empty).
-## @param title: Report title.
-## @param description: Report description.
-## @param tested_by: Runner/author label.
-## @returns List of all written file paths.
+## Emits any combination of HTML, canonical JSON, and JUnit XML reports in one call.
+##
+## Instantiates only the reporters whose corresponding path argument is non-empty (`!= ""`)
+## and delegates to `MultiReporter`. Passing empty strings for all three paths is a safe
+## no-op that returns `[]`.
+##
+## @param report: Completed raw or canonical test report dictionary.
+## @param html_path: Optional destination `.html` path (skipped when `""`).
+## @param json_path: Optional destination `.json` path (skipped when `""`).
+## @param junit_path: Optional destination `.xml` path (skipped when `""`).
+## @param title: Optional report title applied to all requested outputs.
+## @param description: Optional run description applied to HTML and JSON outputs.
+## @param tested_by: Optional runner or author label applied to HTML and JSON outputs.
+## @returns List of written file paths in order: HTML, JSON, JUnit (omitting skipped formats).
+## @see MultiReporter
+## @example Generate all three formats from a TestRunner result
+## ```kirana
+## from kiranareport import generate_reports
+##
+## paths = generate_reports(
+##     report,
+##     html_path="dist/reports/report.html",
+##     json_path="dist/reports/report.json",
+##     junit_path="dist/reports/junit.xml",
+##     title="Release Candidate",
+##     description="Windows x86_64",
+##     tested_by="Release Pipeline"
+## )
+## print("Written count:", paths.length())
+## ```
+## @example Emit only JUnit XML for a lightweight CI job
+## ```kirana
+## from kiranareport import generate_reports
+##
+## paths = generate_reports(report, junit_path="dist/reports/junit.xml", title="Unit Tests")
+## print(paths[0])  # "dist/reports/junit.xml"
+## ```
 def generate_reports(
     report: dict,
     html_path: str = "",

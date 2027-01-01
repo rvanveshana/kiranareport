@@ -1,11 +1,33 @@
 # kirana: language=en
-## kiranareport.html_theme — Offline CSS, pure-SVG breakdown bar & interactive JS for HTML reports.
+## kiranareport.html_theme — Offline CSS, pure-SVG breakdown bar, and interactive JS for HTML reports.
 ##
-## Supplies the embedded dark/light stylesheet, proportional SVG status bar generator,
-## and client-side search, filter, suite collapse, and theme script used by `HtmlReporter`.
+## Supplies the zero-CDN styling, proportional status distribution bar, and client-side
+## filtering, search, keyboard-accessible suite collapsing, and light/dark theme switching
+## embedded inside every HTML report produced by `HtmlReporter`.
 
-## Returns the inline CSS stylesheet for the KiranaReport HTML dashboard (dark and light themes).
-## @returns Minified CSS string suitable for embedding in a `<style>` element.
+## Returns the inline CSS stylesheet for the KiranaReport HTML dashboard.
+##
+## Defines dark-mode custom properties on `:root` (`--bg`, `--surface`, `--surface2`,
+## `--border`, `--text`, `--muted`, `--pass`, `--fail`, `--err`, `--skip`, `--term`) and
+## light-mode overrides under `[data-theme='light']`, plus responsive KPI grids, status
+## badges, collapsible suite rules, and monospace terminal log styles.
+##
+## @returns Minified CSS string ready for embedding inside a `<style>` element.
+## @see report_js
+## @example Embed stylesheet in a custom HTML wrapper
+## ```kirana
+## from kiranareport.html_theme import report_css
+##
+## css = report_css()
+## html = "<style>" + css + "</style>"
+## ```
+## @example Verify dark and light theme selectors are present
+## ```kirana
+## from kiranareport.html_theme import report_css
+##
+## css = report_css()
+## print(css.find("[data-theme='light']") >= 0)  # true
+## ```
 def report_css() -> str:
     return "".join([
         ":root{--bg:#0b0e14;--surface:#131722;--surface2:#1b2130;--border:#262f42;",
@@ -76,14 +98,35 @@ def _svg_rect(x: int, w: int, fill: str) -> str:
         + "' height='14' fill='" + fill + "'/>"
     )
 
-## Builds an inline stacked SVG bar proportionally representing passed, failed, errored, and skipped counts.
-## Renders a neutral placeholder bar when the total count is `<= 0`, and assigns integer
-## rounding remainder to the last non-zero segment so zero-count categories are never drawn.
+## Builds a 1000-unit stacked `<svg>` bar representing passed, failed, errored, and skipped counts.
+##
+## Clamps negative counts to `0`. When the combined total is `<= 0`, returns a single neutral
+## slate bar (`#262f42`). Otherwise computes integer widths `(count * 1000) // total` and adds
+## any floor-division remainder strictly to the last non-zero category (`skipped`, `errored`,
+## `failed`, then `passed`) so zero-count categories never render phantom segments.
+##
+## Segment colors: passed `#10b981`, failed `#f43f5e`, errored `#f59e0b`, skipped `#6366f1`.
+##
 ## @param passed: Number of passed test cases.
 ## @param failed: Number of failed test cases.
 ## @param errored: Number of errored test cases.
 ## @param skipped: Number of skipped test cases.
-## @returns Self-contained `<svg>` markup string.
+## @returns Self-contained `<svg>` markup string with `viewBox='0 0 1000 14'`.
+## @example Build a bar for a mixed run with zero skipped tests
+## ```kirana
+## from kiranareport.html_theme import build_svg_bar
+##
+## svg = build_svg_bar(2, 1, 0, 0)
+## # width='666' (#10b981) + width='334' (#f43f5e), no #6366f1 segment
+## print(svg.find("#6366f1") < 0)  # true
+## ```
+## @example Build a neutral placeholder bar for an empty run
+## ```kirana
+## from kiranareport.html_theme import build_svg_bar
+##
+## svg = build_svg_bar(0, 0, 0, 0)
+## print(svg.find("#262f42") >= 0)  # true
+## ```
 def build_svg_bar(passed: int, failed: int, errored: int, skipped: int) -> str:
     p = passed if passed > 0 else 0
     f = failed if failed > 0 else 0
@@ -129,9 +172,28 @@ def build_svg_bar(passed: int, failed: int, errored: int, skipped: int) -> str:
     parts.append("</svg>")
     return "".join(parts)
 
-## Returns the inline JavaScript for status-pill filtering, case-name search,
-## click-to-collapse suite toggles, and light/dark theme switching.
-## @returns JavaScript source string suitable for embedding in a `<script>` element.
+## Returns the inline JavaScript powering interactive controls in HTML reports.
+##
+## Defines `applyFilters()`, `setFilter(f, btn)`, `toggleSuite(hdr)`, and `toggleTheme()`,
+## and attaches keyboard listeners (`Enter` and `Space`) to `.suite-hdr` elements so suite
+## sections can be collapsed and expanded without a mouse. Uses zero external libraries and
+## interpolates no report data.
+##
+## @returns Inline JavaScript source string suitable for a `<script>` tag.
+## @see report_css
+## @example Embed dashboard behavior script in an HTML document
+## ```kirana
+## from kiranareport.html_theme import report_js
+##
+## script_tag = "<script>" + report_js() + "</script>"
+## ```
+## @example Inspect exported client-side helper functions
+## ```kirana
+## from kiranareport.html_theme import report_js
+##
+## js = report_js()
+## print(js.find("function toggleSuite(") >= 0)  # true
+## ```
 def report_js() -> str:
     return "".join([
         "let curFilter='all';",

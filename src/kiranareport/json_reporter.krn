@@ -2,28 +2,80 @@
 ## kiranareport.json_reporter — Structured JSON test reporter for CI and dashboards.
 ##
 ## Normalizes test run reports into the canonical KiranaReport v1.0 schema and writes
-## UTF-8 JSON output files to disk.
+## UTF-8 JSON output files terminated with a trailing newline.
+##
+## @see kiranareport.schema.normalize_report
 
 from kirana.path import write_text
 from kirana.json import encode as json_encode
 from kiranareport.schema import normalize_report, ensure_parent_dir
 
-## Serializes normalized test run reports to structured JSON files.
+## Serializes normalized KiranaReport v1.0 test reports to UTF-8 JSON files.
+##
+## Output documents always include `"schema_version": "1.0"`, `"metadata"`, `"summary"`,
+## and `"suites"`, making them suitable for automated regression gates, flake tracking,
+## and re-ingestion by the `kiranareport` CLI.
+##
+## @see kiranareport.schema.normalize_report
 class JsonReporter:
     ## Configures a `JsonReporter` with output file path and optional metadata overrides.
-    ## @param out_path: Destination `.json` file path.
+    ##
+    ## Non-empty `title`, `description`, and `tested_by` arguments override the incoming
+    ## report's `metadata` fields; empty strings preserve input metadata or fall back to
+    ## schema defaults.
+    ##
+    ## @param out_path: Destination `.json` file path. Missing parent directories are created automatically.
     ## @param title: Optional report title overriding input report metadata.
     ## @param description: Optional report description overriding input report metadata.
-    ## @param tested_by: Optional runner/author label overriding input report metadata.
+    ## @param tested_by: Optional runner or author label overriding input report metadata.
+    ## @example Configure a JSON reporter for nightly trend collection
+    ## ```kirana
+    ## from kiranareport.json_reporter import JsonReporter
+    ##
+    ## reporter = JsonReporter(
+    ##     "dist/reports/nightly.json",
+    ##     title="Nightly Regression",
+    ##     description="Ubuntu 24.04 x86_64",
+    ##     tested_by="GitHub Actions"
+    ## )
+    ## ```
+    ## @example Configure with output path only
+    ## ```kirana
+    ## from kiranareport.json_reporter import JsonReporter
+    ##
+    ## reporter = JsonReporter("dist/reports/report.json")
+    ## ```
     def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
         self.out_path = out_path
         self.title = title
         self.description = description
         self.tested_by = tested_by
 
-    ## Normalizes `report`, encodes it as JSON, and writes it to `self.out_path`.
+    ## Normalizes `report`, encodes it as UTF-8 JSON with a trailing newline, and writes `self.out_path`.
+    ##
+    ## Creates missing parent directories via `ensure_parent_dir()` and overwrites any
+    ## existing file at `self.out_path`.
+    ##
     ## @param report: Raw or normalized test run report dictionary.
     ## @returns Output path (`self.out_path`) of the generated `.json` report.
+    ## @example Write canonical JSON and verify pass-rate summary
+    ## ```kirana
+    ## from kirana.json import decode
+    ## from kirana.path import read_text
+    ## from kiranareport.json_reporter import JsonReporter
+    ##
+    ## raw = {"suites": [{"name": "API", "cases": [{"name": "healthcheck", "status": "passed", "duration_ms": 8}]}]}
+    ## out = JsonReporter("dist/reports/api.json", title="API Smoke").on_run_end(raw)
+    ## doc = decode(read_text(out))
+    ## print(doc["schema_version"], doc["summary"]["pass_rate_pct"])
+    ## ```
+    ## @example Normalize an empty run without producing a false 100% pass rate
+    ## ```kirana
+    ## from kiranareport.json_reporter import JsonReporter
+    ##
+    ## out = JsonReporter("dist/reports/empty.json").on_run_end({"suites": []})
+    ## print("Wrote:", out)
+    ## ```
     def on_run_end(report: dict) -> str:
         norm = normalize_report(report, self.title, self.description, self.tested_by)
         ensure_parent_dir(self.out_path)

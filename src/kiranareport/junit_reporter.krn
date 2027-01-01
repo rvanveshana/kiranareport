@@ -1,9 +1,12 @@
 # kirana: language=en
-## kiranareport.junit_reporter — Standard JUnit XML test reporter for GitHub Actions / Jenkins.
+## kiranareport.junit_reporter — Standard JUnit XML 1.0 test reporter for CI systems.
 ##
-## Emits JUnit `<testsuites>` / `<testsuite>` / `<testcase>` XML artifacts with clamped
-## millisecond durations converted to seconds, XML 1.0 control-character sanitization,
-## and `<system-out>` log capture.
+## Emits `<testsuites>` / `<testsuite>` / `<testcase>` XML artifacts with clamped
+## millisecond durations converted to 3-decimal seconds, XML 1.0 control-character
+## sanitization, and `<system-out>` log capture for GitHub Actions, GitLab CI, and Jenkins.
+##
+## @see kiranareport.schema.esc_xml
+## @see kiranareport.schema.normalize_report
 
 from kirana.path import write_text
 from kiranareport.schema import normalize_report, ensure_parent_dir, esc_xml
@@ -53,18 +56,76 @@ def _suite_attrs(name: str, stats: dict) -> str:
         + "time=\"" + _ms_to_sec_str(stats["duration_ms"]) + "\""
     )
 
-## Emits standard JUnit XML artifacts compatible with GitHub Actions, GitLab CI, and Jenkins.
+## Emits spec-compliant JUnit XML 1.0 test artifacts for CI parsers.
+##
+## Maps canonical test statuses to JUnit elements:
+## - `"passed"` -> `<testcase ... />`, or `<testcase ...><system-out>...</system-out></testcase>`
+##   when logs exist
+## - `"skipped"` -> `<skipped message="..." />`
+## - `"failed"` -> `<failure message="...">...</failure>`
+## - `"error"` -> `<error message="...">...</error>`
+##
+## @see kiranareport.schema.esc_xml
 class JUnitReporter:
     ## Configures a `JUnitReporter` with output file path and optional root suite title override.
-    ## @param out_path: Destination `.xml` file path.
-    ## @param title: Optional `name` attribute override for the root `<testsuites>` element.
+    ##
+    ## @param out_path: Destination `.xml` file path. Missing parent directories are created automatically.
+    ## @param title: Optional override for the root `<testsuites name="...">` attribute.
+    ## @example Configure a JUnit reporter with an explicit root suite name
+    ## ```kirana
+    ## from kiranareport.junit_reporter import JUnitReporter
+    ##
+    ## reporter = JUnitReporter("dist/reports/junit.xml", title="Core Engine CI")
+    ## ```
+    ## @example Inherit the root name from report metadata
+    ## ```kirana
+    ## from kiranareport.junit_reporter import JUnitReporter
+    ##
+    ## reporter = JUnitReporter("dist/reports/junit.xml")
+    ## ```
     def __init__(out_path: str, title: str = ""):
         self.out_path = out_path
         self.title = title
 
-    ## Normalizes `report`, renders JUnit XML, and writes it to `self.out_path`.
+    ## Normalizes `report`, renders UTF-8 JUnit XML 1.0, and writes it to `self.out_path`.
+    ##
+    ## Strips illegal XML 1.0 control bytes from names, errors, and logs, clamps negative
+    ## durations to `"0.000"`, and emits `<system-out>` whenever a case has non-empty logs.
+    ##
     ## @param report: Raw or normalized test run report dictionary.
     ## @returns Output path (`self.out_path`) of the generated `.xml` report.
+    ## @note `description` and `tested_by` metadata fields are not part of standard JUnit XML
+    ## and are therefore omitted from the XML output.
+    ## @example Generate JUnit XML with failures, skips, and captured logs
+    ## ```kirana
+    ## from kiranareport.junit_reporter import JUnitReporter
+    ##
+    ## raw = {
+    ##     "suites": [{
+    ##         "name": "Storage",
+    ##         "cases": [
+    ##             {"name": "writes page", "status": "passed", "duration_ms": 14, "logs": ["flushed 4KB"]},
+    ##             {"name": "disk full", "status": "failed", "duration_ms": 3,
+##              "error": "AssertionError: expected ENOSPC"},
+    ##             {"name": "fsync stress", "status": "skipped", "duration_ms": 0, "error": "slow test"}
+    ##         ]
+    ##     }]
+    ## }
+    ## path = JUnitReporter("dist/reports/junit.xml", title="Storage CI").on_run_end(raw)
+    ## print("Wrote:", path)
+    ## ```
+    ## @example Handle negative durations and control characters safely
+    ## ```kirana
+    ## from kiranareport.junit_reporter import JUnitReporter
+    ##
+    ## raw = {
+    ##     "suites": [{
+    ##         "name": "Edge",
+    ##         "cases": [{"name": "clock skew", "status": "passed", "duration_ms": -20, "logs": ["ok"]}]
+    ##     }]
+    ## }
+    ## JUnitReporter("dist/reports/edge.xml").on_run_end(raw)
+    ## ```
     def on_run_end(report: dict) -> str:
         norm = normalize_report(report, self.title)
         s = norm["summary"]
