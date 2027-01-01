@@ -72,23 +72,29 @@ written = generate_reports(
 
 ### 3. CLI Post-Processing (`kirana test --json` -> `kiranareport`)
 
+Running tests and rendering reports are two separate steps:
+1. **`kirana test --json <results.json>`** executes your project's `tests/*_test.krn` suites and saves raw test results as JSON.
+2. **`kiranareport`** (the standalone reporter CLI binary) reads that JSON file and renders HTML, canonical JSON, and/or JUnit XML.
+
 The CLI accepts `<input.json>` in **any position relative to flags** and only defaults to `dist/reports/report.html` when neither `--html`, `--json`, nor `--junit` is explicitly requested:
 
 ```bash
-# 1. Run all tests/*_test.krn suites and capture canonical JSON
+# 1. Run all tests/*_test.krn suites in your project and capture raw JSON results
 kirana test --json .kirana/artifacts/results.json
 
 # 2. Emit JUnit XML only (does NOT overwrite dist/reports/report.html)
-kirana run cli/main.krn -- --junit dist/reports/junit.xml .kirana/artifacts/results.json
+kiranareport --junit dist/reports/junit.xml .kirana/artifacts/results.json
 
 # 3. Emit HTML, canonical JSON, and JUnit XML together
-kirana run cli/main.krn -- .kirana/artifacts/results.json \
+kiranareport .kirana/artifacts/results.json \
   --html dist/reports/report.html \
   --json dist/reports/report.json \
   --junit dist/reports/junit.xml \
   --title "Release Verification" \
   --tested-by "CI Pipeline"
 ```
+
+> **Running from `kiranareport` source (without a prebuilt binary):** inside a checkout of this repository, replace `kiranareport` above with `kirana run cli/main.krn --` (here `cli/main.krn` is `kiranareport`'s own CLI entrypoint, not your application).
 
 ### 4. Compile & Run the Standalone Native CLI Binary
 

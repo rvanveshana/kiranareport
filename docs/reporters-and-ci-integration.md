@@ -213,7 +213,9 @@ main()
 
 ## 6. Standalone CLI Reference (`kiranareport`)
 
-Run via `kirana run cli/main.krn -- ...` or compile into a native binary with `kirana build` (`dist/kiranareport` / `dist/kiranareport.exe`).
+Use the standalone `kiranareport` binary (downloaded from [GitHub Releases](https://github.com/rvanveshana/kiranareport/releases) or compiled from this repo with `kirana build`) to convert the JSON output of `kirana test --json <results.json>` into HTML, canonical JSON, or JUnit XML.
+
+> **From source:** If you haven't built the native `kiranareport` executable yet, you can run `kiranareport`'s own CLI entrypoint directly inside this repository via `kirana run cli/main.krn -- <args...>`.
 
 ### Options & Behavior
 
