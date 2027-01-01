@@ -2,18 +2,23 @@
 ## kiranareport.html_reporter — Interactive offline single-file HTML test report generator.
 ##
 ## Renders normalized test run reports into self-contained dark/light HTML dashboards
-## with KPI summary cards, an inline SVG breakdown bar, status filter pills, and live search.
+## with KPI summary cards, an inline SVG breakdown bar, status filter pills,
+## collapsible suite panels, and live search.
 
+from kirana.path import write_text
 from kiranareport.schema import normalize_report, ensure_parent_dir, esc_html, format_pct
 from kiranareport.html_theme import report_css, build_svg_bar, report_js
 
 def _render_case(c: dict) -> str:
-    st = c["status"]
+    st = esc_html(c["status"])
     name = esc_html(c["name"])
-    dur = str(c["duration_ms"]) + " ms"
+    dur = esc_html(str(c["duration_ms"])) + " ms"
     out = []
     out.append("<div class='case' data-status='" + st + "' data-name='" + name + "'>")
-    out.append("<div class='case-top'><div><span class='badge b-" + st + "'>" + st + "</span><span>" + name + "</span></div><span class='dur'>" + dur + "</span></div>")
+    out.append(
+        "<div class='case-top'><div><span class='badge b-" + st + "'>" + st
+        + "</span><span>" + name + "</span></div><span class='dur'>" + dur + "</span></div>"
+    )
     logs = c["logs"]
     err = c["error"]
     if logs.length() > 0 or err != "":
@@ -27,13 +32,40 @@ def _render_case(c: dict) -> str:
     return "".join(out)
 
 def _render_suite(su: dict) -> str:
+    meta_txt = (
+        str(su["passed"]) + " pass · " + str(su["failed"]) + " fail · "
+        + str(su["errored"]) + " err · " + str(su["skipped"]) + " skip · "
+        + str(su["duration_ms"]) + " ms"
+    )
+    hdr_open = (
+        "<div class='suite-hdr' role='button' tabindex='0' "
+        + "aria-expanded='true' onclick='toggleSuite(this)'>"
+    )
     out = []
     out.append("<section class='suite'>")
-    out.append("<div class='suite-hdr'><span>" + esc_html(su["name"]) + "</span><span class='suite-meta'>" + str(su["passed"]) + " pass · " + str(su["failed"]) + " fail · " + str(su["errored"]) + " err · " + str(su["skipped"]) + " skip · " + str(su["duration_ms"]) + " ms</span></div>")
+    out.append(
+        hdr_open + "<span><span class='chev'>&#9660;</span>"
+        + esc_html(su["name"]) + "</span><span class='suite-meta'>"
+        + meta_txt + "</span></div>"
+    )
     for c in su["cases"]:
         out.append(_render_case(c))
     out.append("</section>")
     return "".join(out)
+
+def _kpi_card(label: str, value: str, cls: str = "") -> str:
+    val_cls = "val " + cls if cls != "" else "val"
+    return (
+        "<div class='kpi'><div class='lbl'>" + label
+        + "</div><div class='" + val_cls + "'>" + value + "</div></div>"
+    )
+
+def _filter_pill(filter_key: str, label: str, count: int, active: bool = false) -> str:
+    cls = "pill active" if active else "pill"
+    return (
+        "<button class='" + cls + "' onclick=\"setFilter('"
+        + filter_key + "',this)\">" + label + " (" + str(count) + ")</button>"
+    )
 
 ## Generates a self-contained offline HTML test report dashboard with interactive filtering and theme toggle.
 class HtmlReporter:
@@ -55,38 +87,48 @@ class HtmlReporter:
         norm = normalize_report(report, self.title, self.description, self.tested_by)
         m = norm["metadata"]
         s = norm["summary"]
+        title_html = esc_html(m["title"])
+        sep = " · " if m["description"] != "" else ""
+        sub = esc_html(m["description"]) + sep + "Tested by " + esc_html(m["tested_by"])
         parts = []
-        parts.append("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
-        parts.append("<title>" + esc_html(m["title"]) + "</title><style>" + report_css() + "</style></head><body><div class='wrap'>")
-        parts.append("<header class='hdr'><div><h1>" + esc_html(m["title"]) + "</h1>")
-        sub = esc_html(m["description"]) + (" · " if m["description"] != "" else "") + "Tested by " + esc_html(m["tested_by"])
+        parts.append("<!doctype html><html lang='en'><head><meta charset='utf-8'>")
+        parts.append("<meta name='viewport' content='width=device-width,initial-scale=1'>")
+        parts.append("<title>" + title_html + "</title>")
+        parts.append("<style>" + report_css() + "</style></head><body><div class='wrap'>")
+        parts.append("<header class='hdr'><div><h1>" + title_html + "</h1>")
         parts.append("<div class='meta'>" + sub + "</div></div>")
-        parts.append("<button class='theme-btn' onclick='toggleTheme()'>Toggle Light / Dark</button></header>")
+        parts.append("<button class='theme-btn' onclick='toggleTheme()'>Toggle Light / Dark</button>")
+        parts.append("</header>")
 
         parts.append("<section class='kpis'>")
-        parts.append("<div class='kpi'><div class='lbl'>Total Tests</div><div class='val'>" + str(s["total"]) + "</div></div>")
-        parts.append("<div class='kpi'><div class='lbl'>Passed</div><div class='val c-pass'>" + str(s["passed"]) + "</div></div>")
-        parts.append("<div class='kpi'><div class='lbl'>Failed</div><div class='val c-fail'>" + str(s["failed"]) + "</div></div>")
-        parts.append("<div class='kpi'><div class='lbl'>Errored</div><div class='val c-err'>" + str(s["errored"]) + "</div></div>")
-        parts.append("<div class='kpi'><div class='lbl'>Skipped</div><div class='val c-skip'>" + str(s["skipped"]) + "</div></div>")
-        parts.append("<div class='kpi'><div class='lbl'>Pass Rate</div><div class='val c-pass'>" + format_pct(s["pass_rate_pct"]) + "</div></div>")
-        parts.append("<div class='kpi'><div class='lbl'>Duration</div><div class='val'>" + str(s["duration_ms"]) + "ms</div></div>")
+        parts.append(_kpi_card("Total Tests", str(s["total"])))
+        parts.append(_kpi_card("Passed", str(s["passed"]), "c-pass"))
+        parts.append(_kpi_card("Failed", str(s["failed"]), "c-fail"))
+        parts.append(_kpi_card("Errored", str(s["errored"]), "c-err"))
+        parts.append(_kpi_card("Skipped", str(s["skipped"]), "c-skip"))
+        parts.append(_kpi_card("Pass Rate", format_pct(s["pass_rate_pct"]), "c-pass"))
+        parts.append(_kpi_card("Duration", str(s["duration_ms"]) + "ms"))
         parts.append("</section>")
 
-        parts.append("<div class='bar-card'>" + build_svg_bar(s["passed"], s["failed"], s["errored"], s["skipped"]) + "</div>")
+        bar = build_svg_bar(s["passed"], s["failed"], s["errored"], s["skipped"])
+        parts.append("<div class='bar-card'>" + bar + "</div>")
 
         parts.append("<div class='controls'><div class='pills'>")
-        parts.append("<button class='pill active' onclick=\"setFilter('all',this)\">All (" + str(s["total"]) + ")</button>")
-        parts.append("<button class='pill' onclick=\"setFilter('passed',this)\">Passed (" + str(s["passed"]) + ")</button>")
-        parts.append("<button class='pill' onclick=\"setFilter('failed',this)\">Failed (" + str(s["failed"]) + ")</button>")
-        parts.append("<button class='pill' onclick=\"setFilter('error',this)\">Error (" + str(s["errored"]) + ")</button>")
-        parts.append("<button class='pill' onclick=\"setFilter('skipped',this)\">Skipped (" + str(s["skipped"]) + ")</button>")
-        parts.append("</div><input id='q' class='search' type='search' placeholder='Filter test cases...' oninput='applyFilters()'/></div>")
+        parts.append(_filter_pill("all", "All", s["total"], true))
+        parts.append(_filter_pill("passed", "Passed", s["passed"]))
+        parts.append(_filter_pill("failed", "Failed", s["failed"]))
+        parts.append(_filter_pill("error", "Error", s["errored"]))
+        parts.append(_filter_pill("skipped", "Skipped", s["skipped"]))
+        parts.append(
+            "</div><input id='q' class='search' type='search' "
+            + "placeholder='Filter test cases...' oninput='applyFilters()'/></div>"
+        )
 
         for su in norm["suites"]:
             parts.append(_render_suite(su))
 
-        parts.append("<footer class='foot'>Generated by KiranaReport (KiranaLang Official Ecosystem)</footer></div><script>" + report_js() + "</script></body></html>")
+        parts.append("<footer class='foot'>Generated by KiranaReport (KiranaLang Official Ecosystem)</footer>")
+        parts.append("</div><script>" + report_js() + "</script></body></html>")
         ensure_parent_dir(self.out_path)
-        __kirana_write_text(self.out_path, "".join(parts))
+        write_text(self.out_path, "".join(parts))
         return self.out_path

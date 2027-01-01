@@ -1,16 +1,57 @@
 # kirana: language=en
 ## kiranareport.junit_reporter — Standard JUnit XML test reporter for GitHub Actions / Jenkins.
 ##
-## Emits JUnit `<testsuites>` / `<testsuite>` / `<testcase>` XML artifacts with millisecond
-## durations converted to seconds and XML-escaped test names and error messages.
+## Emits JUnit `<testsuites>` / `<testsuite>` / `<testcase>` XML artifacts with clamped
+## millisecond durations converted to seconds, XML 1.0 control-character sanitization,
+## and `<system-out>` log capture.
 
+from kirana.path import write_text
 from kiranareport.schema import normalize_report, ensure_parent_dir, esc_xml
 
 def _ms_to_sec_str(ms: int) -> str:
-    sec = ms // 1000
-    rem = ms % 1000
+    clamped = ms if ms > 0 else 0
+    sec = clamped // 1000
+    rem = clamped % 1000
     pad = "00" if rem < 10 else ("0" if rem < 100 else "")
     return str(sec) + "." + pad + str(rem)
+
+def _render_sysout(logs: list) -> str:
+    if logs.length() == 0:
+        return ""
+    escaped = []
+    for line in logs:
+        escaped.append(esc_xml(str(line)))
+    return "<system-out>" + "\n".join(escaped) + "</system-out>"
+
+def _render_testcase(sname: str, c: dict) -> str:
+    cname = esc_xml(c["name"])
+    t_sec = _ms_to_sec_str(c["duration_ms"])
+    st = c["status"]
+    err = esc_xml(c["error"])
+    sysout = _render_sysout(c["logs"])
+    head = "    <testcase classname=\"" + sname + "\" name=\"" + cname + "\" time=\"" + t_sec + "\""
+    if st == "passed":
+        if sysout == "":
+            return head + " />"
+        return head + ">" + sysout + "</testcase>"
+    if st == "skipped":
+        body = "<skipped message=\"" + err + "\" />" + sysout
+        return head + ">" + body + "</testcase>"
+    if st == "failed":
+        body = "<failure message=\"" + err + "\">" + err + "</failure>" + sysout
+        return head + ">" + body + "</testcase>"
+    body = "<error message=\"" + err + "\">" + err + "</error>" + sysout
+    return head + ">" + body + "</testcase>"
+
+def _suite_attrs(name: str, stats: dict) -> str:
+    return (
+        "name=\"" + esc_xml(name) + "\" "
+        + "tests=\"" + str(stats["total"]) + "\" "
+        + "failures=\"" + str(stats["failed"]) + "\" "
+        + "errors=\"" + str(stats["errored"]) + "\" "
+        + "skipped=\"" + str(stats["skipped"]) + "\" "
+        + "time=\"" + _ms_to_sec_str(stats["duration_ms"]) + "\""
+    )
 
 ## Emits standard JUnit XML artifacts compatible with GitHub Actions, GitLab CI, and Jenkins.
 class JUnitReporter:
@@ -29,24 +70,14 @@ class JUnitReporter:
         s = norm["summary"]
         lines = []
         lines.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-        lines.append("<testsuites name=\"" + esc_xml(norm["metadata"]["title"]) + "\" tests=\"" + str(s["total"]) + "\" failures=\"" + str(s["failed"]) + "\" errors=\"" + str(s["errored"]) + "\" skipped=\"" + str(s["skipped"]) + "\" time=\"" + _ms_to_sec_str(s["duration_ms"]) + "\">")
+        lines.append("<testsuites " + _suite_attrs(norm["metadata"]["title"], s) + ">")
         for su in norm["suites"]:
-            lines.append("  <testsuite name=\"" + esc_xml(su["name"]) + "\" tests=\"" + str(su["total"]) + "\" failures=\"" + str(su["failed"]) + "\" errors=\"" + str(su["errored"]) + "\" skipped=\"" + str(su["skipped"]) + "\" time=\"" + _ms_to_sec_str(su["duration_ms"]) + "\">")
+            sname = esc_xml(su["name"])
+            lines.append("  <testsuite " + _suite_attrs(su["name"], su) + ">")
             for c in su["cases"]:
-                cname = esc_xml(c["name"])
-                sname = esc_xml(su["name"])
-                t_sec = _ms_to_sec_str(c["duration_ms"])
-                st = c["status"]
-                if st == "passed":
-                    lines.append("    <testcase classname=\"" + sname + "\" name=\"" + cname + "\" time=\"" + t_sec + "\" />")
-                elif st == "skipped":
-                    lines.append("    <testcase classname=\"" + sname + "\" name=\"" + cname + "\" time=\"" + t_sec + "\"><skipped message=\"" + esc_xml(c["error"]) + "\" /></testcase>")
-                elif st == "failed":
-                    lines.append("    <testcase classname=\"" + sname + "\" name=\"" + cname + "\" time=\"" + t_sec + "\"><failure message=\"" + esc_xml(c["error"]) + "\">" + esc_xml(c["error"]) + "</failure></testcase>")
-                else:
-                    lines.append("    <testcase classname=\"" + sname + "\" name=\"" + cname + "\" time=\"" + t_sec + "\"><error message=\"" + esc_xml(c["error"]) + "\">" + esc_xml(c["error"]) + "</error></testcase>")
+                lines.append(_render_testcase(sname, c))
             lines.append("  </testsuite>")
         lines.append("</testsuites>")
         ensure_parent_dir(self.out_path)
-        __kirana_write_text(self.out_path, "\n".join(lines) + "\n")
+        write_text(self.out_path, "\n".join(lines) + "\n")
         return self.out_path

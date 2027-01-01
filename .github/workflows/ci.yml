@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    name: Test & Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+            zig_target: x86_64-linux
+            ext: ""
+          - os: windows-latest
+            target: windows-x86_64
+            zig_target: x86_64-windows
+            ext: ".exe"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Install KiranaLang toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _kirana_bin
+          NEED_SOURCE=1
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            URL="https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-${{ matrix.target }}.zip"
+            if curl -fsSL "$URL" -o _kirana_pkg.zip; then
+              pwsh -NoProfile -Command "Expand-Archive -Path _kirana_pkg.zip -DestinationPath _kirana_bin -Force"
+              NEED_SOURCE=0
+            fi
+          else
+            URL="https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-${{ matrix.target }}.tar.gz"
+            if curl -fsSL "$URL" -o _kirana_pkg.tar.gz; then
+              tar -xzf _kirana_pkg.tar.gz -C _kirana_bin
+              NEED_SOURCE=0
+            fi
+          fi
+          if [ "$NEED_SOURCE" -eq 0 ]; then
+            printf 'from kirana.sys import exit\nexit(0)\n' > _probe.krn
+            if ! ./_kirana_bin/kirana${{ matrix.ext }} build _probe.krn -o "_probe${{ matrix.ext }}" >/dev/null 2>&1; then
+              echo "Prebuilt KiranaLang release lacks kirana.sys.exit AOT support; building from kiranalang main..."
+              NEED_SOURCE=1
+            fi
+            rm -f _probe.krn "_probe${{ matrix.ext }}"
+          fi
+          if [ "$NEED_SOURCE" -eq 1 ]; then
+            rm -rf _kirana_bin/* _kiranalang
+            git clone --depth 1 https://github.com/rvanveshana/kiranalang.git _kiranalang
+            (cd _kiranalang && zig build -Doptimize=ReleaseSafe -Dcpu=baseline)
+            cp "_kiranalang/zig-out/bin/kirana${{ matrix.ext }}" _kirana_bin/
+            cp -r _kiranalang/lib _kirana_bin/
+          fi
+      - name: Verify Source File Line Budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in $(find src cli tests -type f -name '*.krn'); do
+            lines=$(wc -l < "$f")
+            if [ "$lines" -gt 450 ]; then
+              echo "File $f exceeds 450-line budget ($lines lines)"
+              exit 1
+            fi
+          done
+      - name: Run KiranaReport Test Suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./_kirana_bin/kirana${{ matrix.ext }} test
+      - name: Run KiranaLint KEP-001/002 Strict Check
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/rvanveshana/kiranalint.git _kiranalint
+          ./_kirana_bin/kirana${{ matrix.ext }} run _kiranalint/src/main.krn -- --kdoc --strict src cli
+          rm -rf _kiranalint
+      - name: Build & Smoke-Test Native CLI Binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist .kirana/ci_smoke
+          ./_kirana_bin/kirana${{ matrix.ext }} build cli/main.krn --target ${{ matrix.zig_target }} -o "dist/kiranareport${{ matrix.ext }}"
+          chmod +x "dist/kiranareport${{ matrix.ext }}" || true
+          "./dist/kiranareport${{ matrix.ext }}" --help
+          "./dist/kiranareport${{ matrix.ext }}" --junit .kirana/ci_smoke/junit.xml .kirana/artifacts/reports/report.json
+          test -f .kirana/ci_smoke/junit.xml
+          test ! -f dist/reports/report.html
+          "./dist/kiranareport${{ matrix.ext }}" .kirana/artifacts/reports/report.json --html .kirana/ci_smoke/report.html --json .kirana/ci_smoke/report.json
+          test -f .kirana/ci_smoke/report.html
+          test -f .kirana/ci_smoke/report.json
+          if "./dist/kiranareport${{ matrix.ext }}" .kirana/ci_smoke/missing.json; then
+            echo "Expected non-zero exit for missing input file"
+            exit 1
+          fi

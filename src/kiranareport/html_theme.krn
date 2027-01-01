@@ -2,81 +2,135 @@
 ## kiranareport.html_theme — Offline CSS, pure-SVG breakdown bar & interactive JS for HTML reports.
 ##
 ## Supplies the embedded dark/light stylesheet, proportional SVG status bar generator,
-## and client-side search/filter/theme script used by `HtmlReporter`.
+## and client-side search, filter, suite collapse, and theme script used by `HtmlReporter`.
 
 ## Returns the inline CSS stylesheet for the KiranaReport HTML dashboard (dark and light themes).
 ## @returns Minified CSS string suitable for embedding in a `<style>` element.
 def report_css() -> str:
     return "".join([
-        ":root{--bg:#0b0e14;--surface:#131722;--surface2:#1b2130;--border:#262f42;--text:#eef2f8;--muted:#94a3b8;--pass:#10b981;--fail:#f43f5e;--err:#f59e0b;--skip:#6366f1;--term:#07090e;}",
-        "[data-theme='light']{--bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;--border:#e2e8f0;--text:#0f172a;--muted:#475569;--term:#0f172a;}",
-        "*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}",
+        ":root{--bg:#0b0e14;--surface:#131722;--surface2:#1b2130;--border:#262f42;",
+        "--text:#eef2f8;--muted:#94a3b8;--pass:#10b981;--fail:#f43f5e;",
+        "--err:#f59e0b;--skip:#6366f1;--term:#07090e;}",
+        "[data-theme='light']{--bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;",
+        "--border:#e2e8f0;--text:#0f172a;--muted:#475569;--term:#0f172a;}",
+        "*{box-sizing:border-box;margin:0;padding:0;",
+        "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}",
         "body{background:var(--bg);color:var(--text);padding:24px;line-height:1.5;}",
         ".wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px;}",
-        ".hdr{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;}",
+        ".hdr{background:var(--surface);border:1px solid var(--border);border-radius:14px;",
+        "padding:20px 24px;display:flex;justify-content:space-between;align-items:center;",
+        "gap:16px;flex-wrap:wrap;}",
         ".hdr h1{font-size:22px;font-weight:700;letter-spacing:-0.02em;}",
         ".meta{font-size:13px;color:var(--muted);margin-top:4px;}",
-        ".theme-btn{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 14px;cursor:pointer;font-size:12px;font-weight:600;}",
+        ".theme-btn{background:var(--surface2);color:var(--text);border:1px solid var(--border);",
+        "border-radius:8px;padding:8px 14px;cursor:pointer;font-size:12px;font-weight:600;}",
         ".kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;}",
-        ".kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;}",
-        ".kpi .lbl{font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);font-weight:600;}",
+        ".kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;",
+        "padding:14px 16px;}",
+        ".kpi .lbl{font-size:11px;text-transform:uppercase;letter-spacing:0.06em;",
+        "color:var(--muted);font-weight:600;}",
         ".kpi .val{font-size:26px;font-weight:700;margin-top:4px;}",
-        ".c-pass{color:var(--pass);}.c-fail{color:var(--fail);}.c-err{color:var(--err);}.c-skip{color:var(--skip);}",
-        ".bar-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 18px;}",
-        ".controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between;}",
+        ".c-pass{color:var(--pass);}.c-fail{color:var(--fail);}",
+        ".c-err{color:var(--err);}.c-skip{color:var(--skip);}",
+        ".bar-card{background:var(--surface);border:1px solid var(--border);",
+        "border-radius:12px;padding:14px 18px;}",
+        ".controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;",
+        "justify-content:space-between;}",
         ".pills{display:flex;gap:6px;flex-wrap:wrap;}",
-        ".pill{background:var(--surface);color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:6px 14px;cursor:pointer;font-size:12px;font-weight:600;}",
+        ".pill{background:var(--surface);color:var(--muted);border:1px solid var(--border);",
+        "border-radius:999px;padding:6px 14px;cursor:pointer;font-size:12px;font-weight:600;}",
         ".pill.active{background:var(--pass);color:#06120e;border-color:var(--pass);}",
-        ".search{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 12px;min-width:240px;font-size:13px;}",
-        ".suite{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;}",
-        ".suite-hdr{padding:14px 18px;background:var(--surface2);display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-weight:600;}",
+        ".search{background:var(--surface);color:var(--text);border:1px solid var(--border);",
+        "border-radius:8px;padding:7px 12px;min-width:240px;font-size:13px;}",
+        ".suite{background:var(--surface);border:1px solid var(--border);",
+        "border-radius:12px;overflow:hidden;}",
+        ".suite-hdr{padding:14px 18px;background:var(--surface2);display:flex;",
+        "justify-content:space-between;align-items:center;cursor:pointer;font-weight:600;",
+        "user-select:none;}",
+        ".suite-hdr .chev{display:inline-block;margin-right:8px;font-size:11px;",
+        "color:var(--muted);transition:transform .15s ease;}",
+        ".suite.collapsed .suite-hdr .chev{transform:rotate(-90deg);}",
+        ".suite.collapsed .case{display:none!important;}",
         ".suite-meta{font-size:12px;color:var(--muted);}",
         ".case{border-top:1px solid var(--border);padding:12px 18px;}",
         ".case-top{display:flex;justify-content:space-between;align-items:center;gap:12px;}",
-        ".badge{display:inline-block;padding:2px 9px;border-radius:6px;font-size:11px;font-weight:700;text-transform:uppercase;margin-right:10px;}",
+        ".badge{display:inline-block;padding:2px 9px;border-radius:6px;font-size:11px;",
+        "font-weight:700;text-transform:uppercase;margin-right:10px;}",
         ".b-passed{background:rgba(16,185,129,0.16);color:var(--pass);}",
         ".b-failed{background:rgba(244,63,94,0.18);color:var(--fail);}",
         ".b-error{background:rgba(245,158,11,0.18);color:var(--err);}",
         ".b-skipped{background:rgba(99,102,241,0.18);color:var(--skip);}",
         ".dur{font-size:12px;color:var(--muted);font-family:ui-monospace,Consolas,monospace;}",
-        ".term{margin-top:10px;background:var(--term);color:#d1e4ff;border:1px solid #1e293b;border-radius:8px;padding:10px 14px;font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;overflow-x:auto;}",
+        ".term{margin-top:10px;background:var(--term);color:#d1e4ff;",
+        "border:1px solid #1e293b;border-radius:8px;padding:10px 14px;",
+        "font-family:ui-monospace,Consolas,monospace;font-size:12px;",
+        "white-space:pre-wrap;overflow-x:auto;}",
         ".term-err{color:#fda4af;}",
         ".hidden{display:none!important;}",
         ".foot{text-align:center;font-size:12px;color:var(--muted);padding:8px;}"
     ])
 
+def _svg_rect(x: int, w: int, fill: str) -> str:
+    return (
+        "<rect x='" + str(x) + "' y='0' width='" + str(w)
+        + "' height='14' fill='" + fill + "'/>"
+    )
+
 ## Builds an inline stacked SVG bar proportionally representing passed, failed, errored, and skipped counts.
-## Renders a neutral placeholder bar when the total count is `<= 0`.
+## Renders a neutral placeholder bar when the total count is `<= 0`, and assigns integer
+## rounding remainder to the last non-zero segment so zero-count categories are never drawn.
 ## @param passed: Number of passed test cases.
 ## @param failed: Number of failed test cases.
 ## @param errored: Number of errored test cases.
 ## @param skipped: Number of skipped test cases.
 ## @returns Self-contained `<svg>` markup string.
 def build_svg_bar(passed: int, failed: int, errored: int, skipped: int) -> str:
-    total = passed + failed + errored + skipped
+    p = passed if passed > 0 else 0
+    f = failed if failed > 0 else 0
+    e = errored if errored > 0 else 0
+    s = skipped if skipped > 0 else 0
+    total = p + f + e + s
     if total <= 0:
-        return "<svg width='100%' height='14' viewBox='0 0 1000 14'><rect x='0' y='0' width='1000' height='14' rx='7' fill='#262f42'/></svg>"
-    wp = (passed * 1000) // total
-    wf = (failed * 1000) // total
-    we = (errored * 1000) // total
-    ws = 1000 - wp - wf - we
+        return (
+            "<svg width='100%' height='14' viewBox='0 0 1000 14'>"
+            + "<rect x='0' y='0' width='1000' height='14' rx='7' fill='#262f42'/></svg>"
+        )
+    wp = (p * 1000) // total if p > 0 else 0
+    wf = (f * 1000) // total if f > 0 else 0
+    we = (e * 1000) // total if e > 0 else 0
+    ws = (s * 1000) // total if s > 0 else 0
+    rem = 1000 - wp - wf - we - ws
+    if rem > 0:
+        if s > 0:
+            ws = ws + rem
+        elif e > 0:
+            we = we + rem
+        elif f > 0:
+            wf = wf + rem
+        else:
+            wp = wp + rem
     x = 0
-    parts = ["<svg width='100%' height='14' viewBox='0 0 1000 14' style='border-radius:7px;overflow:hidden;display:block;'>"]
+    svg_open = (
+        "<svg width='100%' height='14' viewBox='0 0 1000 14' "
+        + "style='border-radius:7px;overflow:hidden;display:block;'>"
+    )
+    parts = [svg_open]
     if wp > 0:
-        parts.append("<rect x='" + str(x) + "' y='0' width='" + str(wp) + "' height='14' fill='#10b981'/>")
+        parts.append(_svg_rect(x, wp, "#10b981"))
         x = x + wp
     if wf > 0:
-        parts.append("<rect x='" + str(x) + "' y='0' width='" + str(wf) + "' height='14' fill='#f43f5e'/>")
+        parts.append(_svg_rect(x, wf, "#f43f5e"))
         x = x + wf
     if we > 0:
-        parts.append("<rect x='" + str(x) + "' y='0' width='" + str(we) + "' height='14' fill='#f59e0b'/>")
+        parts.append(_svg_rect(x, we, "#f59e0b"))
         x = x + we
     if ws > 0:
-        parts.append("<rect x='" + str(x) + "' y='0' width='" + str(ws) + "' height='14' fill='#6366f1'/>")
+        parts.append(_svg_rect(x, ws, "#6366f1"))
     parts.append("</svg>")
     return "".join(parts)
 
-## Returns the inline JavaScript for status-pill filtering, case-name search, and light/dark theme toggling.
+## Returns the inline JavaScript for status-pill filtering, case-name search,
+## click-to-collapse suite toggles, and light/dark theme switching.
 ## @returns JavaScript source string suitable for embedding in a `<script>` element.
 def report_js() -> str:
     return "".join([
@@ -96,8 +150,19 @@ def report_js() -> str:
         "btn.classList.add('active');",
         "applyFilters();",
         "}",
+        "function toggleSuite(hdr){",
+        "const sec=hdr.closest('.suite');",
+        "if(!sec)return;",
+        "const c=sec.classList.toggle('collapsed');",
+        "hdr.setAttribute('aria-expanded',c?'false':'true');",
+        "}",
         "function toggleTheme(){",
         "const r=document.documentElement;",
         "r.dataset.theme=r.dataset.theme==='light'?'dark':'light';",
-        "}"
+        "}",
+        "document.querySelectorAll('.suite-hdr').forEach(h=>{",
+        "h.addEventListener('keydown',e=>{",
+        "if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleSuite(h);}",
+        "});",
+        "});"
     ])
