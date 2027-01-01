@@ -22,7 +22,8 @@ single-file HTML dashboards, machine-readable JSON metrics, and CI JUnit XML art
 <a href="../../api/kiranareport-json-reporter/">kiranareport.json_reporter</a>
 <a href="../../api/kiranareport-html-theme/">kiranareport.html_theme</a>
 <a href="../../api/kiranareport-html-reporter/">kiranareport.html_reporter</a>
-<a href="../../api/kiranareport-schema/">kiranareport.schema</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>kiranareport</code></h1></div>
+<a href="../../api/kiranareport-schema/">kiranareport.schema</a>
+<a href="../../api/kiranareport-cli/">kiranareport.cli</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>kiranareport</code></h1></div>
 <div class="kdoc-summary"><p>kiranareport — Interactive HTML, Structured JSON &amp; JUnit XML Test Reporters for KiranaLang.</p>
 <p>Connects directly to <code>kirana.testing</code> test suites (<code>suite.to_report()</code>) to emit offline</p>
 <p>single-file HTML dashboards, machine-readable JSON metrics, and CI JUnit XML artifacts.</p></div>
@@ -117,18 +118,6 @@ single-file HTML dashboards, machine-readable JSON metrics, and CI JUnit XML art
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>List of written file paths.</span></div>
 </div>
 </div>
-</section>
-<h2 id="functions">Functions</h2>
-<section class="api-card" id="fn-normalize_report">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">normalize_report</strong><span class="arg-punct">(</span><span class="arg-name">report</span><span class="arg-punct">: </span><span class="ty">dict</span><span class="arg-punct">, </span><span class="arg-name">title</span><span class="arg-punct">: </span><span class="ty">str</span><span class="arg-punct"> = </span><span class="tok-str">&quot;&quot;</span><span class="arg-punct">, </span><span class="arg-name">description</span><span class="arg-punct">: </span><span class="ty">str</span><span class="arg-punct"> = </span><span class="tok-str">&quot;&quot;</span><span class="arg-punct">, </span><span class="arg-name">tested_by</span><span class="arg-punct">: </span><span class="ty">str</span><span class="arg-punct"> = </span><span class="tok-str">&quot;&quot;</span><span class="arg-punct">)</span></span> <span class="arr">-&gt;</span> <span class="ty">dict</span></div>
-<div class="kdoc-summary"><p>Normalizes raw <code>kirana.testing</code> report dictionaries into the canonical KiranaReport v1.0 schema.</p></div>
-<div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>report</code></td><td>Raw report dict from <code>TestSuite.to_report()</code> or <code>kirana test --json</code>.</td></tr>
-<tr><td><code>title</code></td><td>Optional report title displayed in HTML/JUnit headers.</td></tr>
-<tr><td><code>description</code></td><td>Optional test run description.</td></tr>
-<tr><td><code>tested_by</code></td><td>Optional engineer or CI runner name.</td></tr>
-</tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Normalized report dictionary with summary counts and duration totals.</span></div>
 </section><div class="ko-mob"><a class="ko-mob-brand" href="https://rvanveshana.com" target="_blank" rel="noopener"><img class="ko-mob-logo" src="https://rvanveshana.com/assets/logos/logo1.svg" alt="RV Anveshana" loading="lazy"><div><small>SPONSORED BY</small><strong>RV Anveshana</strong></div></a><a class="ko-mob-btn" href="https://razorpay.me/@ravikiranabyadarahalli" target="_blank" rel="noopener">&hearts; Sponsor</a></div><div class="pager"><a class="pager-card" href="../../guides/reporters-and-ci-integration/"><small>&larr; Previous</small><strong>Reporters And Ci Integration</strong></a><a class="pager-card right" href="../../api/kiranareport-junit-reporter/"><small>Next &rarr;</small><strong>kiranareport.junit_reporter</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranareport/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; <a href="https://razorpay.me/@ravikiranabyadarahalli" target="_blank" rel="noopener">&hearts; Sponsor</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page">
 <h3>On This Page</h3>
 <a class="toc-h2" href="#classes">Classes</a>
@@ -136,8 +125,6 @@ single-file HTML dashboards, machine-readable JSON metrics, and CI JUnit XML art
 <a class="toc-h3" href="#class-JsonReporter">JsonReporter</a>
 <a class="toc-h3" href="#class-JUnitReporter">JUnitReporter</a>
 <a class="toc-h3" href="#class-MultiReporter">MultiReporter</a>
-<a class="toc-h2" href="#functions">Functions</a>
-<a class="toc-h3" href="#fn-normalize_report">normalize_report()</a>
 <div class="ko-rail" data-kp-rot="6000">
 <div class="ko-rail-lbl">SPONSORED BY</div>
 <a class="ko-rail-tile active" href="https://rvanveshana.com" target="_blank" rel="noopener" data-kp-slide="0"><div class="ko-rail-orb"><img class="ko-rail-logo" src="https://rvanveshana.com/assets/logos/logo1.svg" alt="RV Anveshana" loading="lazy"></div><strong>RV Anveshana</strong><span class="ko-rail-tier">PLATINUM</span></a>
