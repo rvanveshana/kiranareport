@@ -77,6 +77,13 @@ jobs:
         run: |
           set -euo pipefail
           ./_kirana_bin/kirana${{ matrix.ext }} test
+      - name: Run KiranaLint KEP-001/002 Strict Check
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/rvanveshana/kiranalint.git _kiranalint
+          ./_kirana_bin/kirana${{ matrix.ext }} run _kiranalint/src/main.krn -- --kdoc --strict src cli
+          rm -rf _kiranalint
       - name: Build & Smoke-Test Native CLI Binary
         shell: bash
         run: |
