@@ -1,14 +1,34 @@
 # kirana: language=en
-## kiranareport.schema — Canonical TestRunReport v1.0 normalization, KPI metrics & escaping helpers.
+## kiranareport.schema — Canonical TestRunReport v1.0 normalization, KPI metrics, and escaping helpers.
 ##
-## Provides recursive directory creation, status canonicalization, HTML/XML escaping
-## (with XML 1.0 control-character stripping), percentage formatting, and `normalize_report()`.
+## Implements the core data contract shared by `HtmlReporter`, `JsonReporter`, and
+## `JUnitReporter`: recursive output directory creation, closed-enum status mapping,
+## XSS-safe HTML escaping, XML 1.0 control-character sanitization, half-up percentage
+## formatting, and defensive schema normalization.
 
 from kirana.path import exists, dirname, mkdir
 from kirana.time import now_ms
 
-## Recursively creates `path` and any missing parent directories if they do not already exist.
-## @param path: Directory path to ensure exists.
+## Recursively creates `path` and any missing parent directories.
+##
+## Safe to call when `path` already exists, is `""`, or is `"."` (all treated as no-ops).
+## Uses public `kirana.path` APIs so behavior stays identical across Windows, Linux, and macOS.
+##
+## @param path: Target directory path to create if absent.
+## @see ensure_parent_dir
+## @example Create nested report output directories
+## ```kirana
+## from kiranareport.schema import ensure_dir
+##
+## ensure_dir("dist/reports/2026/nightly")
+## ```
+## @example Idempotent call on existing or empty paths
+## ```kirana
+## from kiranareport.schema import ensure_dir
+##
+## ensure_dir("")
+## ensure_dir(".")
+## ```
 def ensure_dir(path: str):
     if path == "" or path == "." or exists(path):
         return none
@@ -18,17 +38,49 @@ def ensure_dir(path: str):
     if not exists(path):
         mkdir(path)
 
-## Ensures the parent directory of `file_path` exists before writing a report file.
-## @param file_path: Target file path whose parent directory should be created if missing.
+## Ensures the parent directory of `file_path` exists before writing an output file.
+##
+## Extracts `dirname(file_path)` and delegates to `ensure_dir()`. Performs no filesystem
+## operation when `file_path` has no directory component (for example `"report.html"`).
+##
+## @param file_path: Destination file path whose parent directory should exist.
+## @see ensure_dir
+## @example Prepare parent directories before writing a custom artifact
+## ```kirana
+## from kirana.path import write_text
+## from kiranareport.schema import ensure_parent_dir
+##
+## out = "dist/ci/artifacts/summary.json"
+## ensure_parent_dir(out)
+## write_text(out, "{}\n")
+## ```
 def ensure_parent_dir(file_path: str):
     parent = dirname(file_path)
     if parent != "" and parent != file_path:
         ensure_dir(parent)
 
 ## Canonicalizes a raw test case status into the closed enum `{"passed", "failed", "skipped", "error"}`.
-## Maps `"errored"`, `"crash"`, `"timeout"`, or any unrecognized value strictly to `"error"`.
-## @param raw: Raw status string from a test runner or external JSON report.
-## @returns Canonical status string (`"passed"`, `"failed"`, `"skipped"`, or `"error"`).
+##
+## Preserves `"passed"`, `"failed"`, and `"skipped"` verbatim. Maps `"error"`, `"errored"`,
+## `"crash"`, `"timeout"`, empty strings, and any untrusted or unknown string deterministically
+## to `"error"`. This guarantees alignment across HTML filter pills, JSON summaries, and JUnit XML.
+##
+## @param raw: Raw status string from `kirana.testing` or an external JSON producer.
+## @returns One of `"passed"`, `"failed"`, `"skipped"`, or `"error"`.
+## @example Map standard and non-standard status strings
+## ```kirana
+## from kiranareport.schema import canonical_status
+##
+## print(canonical_status("passed"))   # "passed"
+## print(canonical_status("errored"))  # "error"
+## print(canonical_status("timeout"))  # "error"
+## ```
+## @example Neutralize untrusted status values
+## ```kirana
+## from kiranareport.schema import canonical_status
+##
+## print(canonical_status("<script>alert(1)</script>"))  # "error"
+## ```
 def canonical_status(raw: str) -> str:
     s = str(raw)
     if s == "passed" or s == "failed" or s == "skipped":
@@ -36,8 +88,27 @@ def canonical_status(raw: str) -> str:
     return "error"
 
 ## Escapes HTML special characters (`&`, `<`, `>`, `"`, `'`) into character entities.
+##
+## Replaces `&` first to avoid double-escaping subsequent entities. Used across all
+## text nodes and quoted HTML attributes rendered by `HtmlReporter`.
+##
 ## @param raw: Input string to escape.
-## @returns HTML-escaped string.
+## @returns HTML-safe string with `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&#39;`.
+## @see esc_xml
+## @example Escape HTML tags and quotes
+## ```kirana
+## from kiranareport.schema import esc_html
+##
+## safe = esc_html("<a href=\"x\">'hi' & bye</a>")
+## print(safe)  # "&lt;a href=&quot;x&quot;&gt;&#39;hi&#39; &amp; bye&lt;/a&gt;"
+## ```
+## @example Neutralize attribute-breakout XSS payloads
+## ```kirana
+## from kiranareport.schema import esc_html
+##
+## safe = esc_html("' onclick='alert(1)")
+## print(safe)  # "&#39; onclick=&#39;alert(1)"
+## ```
 def esc_html(raw: str) -> str:
     s = str(raw)
     s = s.replace("&", "&amp;")
@@ -70,16 +141,55 @@ def _strip_illegal_xml_chars(s: str) -> str:
         idx = idx + 1
     return "".join(out)
 
-## Strips illegal XML 1.0 control characters (`0x00-0x08`, `0x0B`, `0x0C`, `0x0E-0x1F`)
-## and escapes XML special characters (`&`, `<`, `>`, `"`, `'`) into character entities.
-## @param raw: Input string to sanitize and escape.
-## @returns Valid XML 1.0 escaped string.
+## Sanitizes illegal XML 1.0 control characters and escapes XML special entities.
+##
+## Strips disallowed control codepoints (`0x00`-`0x08`, `0x0B`, `0x0C`, `0x0E`-`0x1F`)
+## while preserving valid XML 1.0 whitespace (`\t`, `\n`, `\r`), then escapes
+## `&`, `<`, `>`, `"`, and `'` via `esc_html()`. Takes a fast path with zero string
+## reconstruction when no illegal codepoints are present.
+##
+## @param raw: Input string from test names, error messages, or captured logs.
+## @returns Valid XML 1.0 escaped string safe for attributes and text elements.
+## @see esc_html
+## @example Escape XML markup while keeping newlines and tabs
+## ```kirana
+## from kiranareport.schema import esc_xml
+##
+## out = esc_xml("line 1\t<ok>\nline 2 & 'done'")
+## print(out)
+## ```
+## @example Strip NUL and bell control characters from binary logs
+## ```kirana
+## from kirana.json import decode
+## from kiranareport.schema import esc_xml
+##
+## dirty = decode("\"ok\\u0000\\u0007done\"")
+## print(esc_xml(dirty))  # "okdone"
+## ```
 def esc_xml(raw: str) -> str:
     return esc_html(_strip_illegal_xml_chars(str(raw)))
 
-## Formats a percentage float rounded to one decimal place with a trailing `%` (e.g., `"95.5%"`).
-## @param val: Percentage value to format.
-## @returns Formatted percentage string.
+## Formats a percentage float rounded half-up to one decimal place with a trailing `%`.
+##
+## Negative values clamp to `0.0` (`"0.0%"`). Uses integer arithmetic (`int(clamped * 10.0 + 0.5)`)
+## so formatting is deterministic across VM and native AOT targets.
+##
+## @param val: Percentage float (typically `summary["pass_rate_pct"]`, in `[0.0, 100.0]`).
+## @returns Formatted string such as `"77.8%"`, `"100.0%"`, or `"0.0%"`.
+## @example Format typical pass rates and rounding boundaries
+## ```kirana
+## from kiranareport.schema import format_pct
+##
+## print(format_pct(77.7777))  # "77.8%"
+## print(format_pct(99.96))    # "100.0%"
+## print(format_pct(0.0))      # "0.0%"
+## ```
+## @example Negative inputs clamp to zero
+## ```kirana
+## from kiranareport.schema import format_pct
+##
+## print(format_pct(-4.5))  # "0.0%"
+## ```
 def format_pct(val: float) -> str:
     clamped = val if val > 0.0 else 0.0
     tenths = int(clamped * 10.0 + 0.5)
@@ -147,13 +257,53 @@ def _norm_case(c: dict, default_suite: str) -> dict:
     }
 
 ## Normalizes a raw test run report dictionary into the canonical KiranaReport `1.0` schema.
-## Populates default metadata, canonicalizes case statuses, clamps negative durations,
-## and aggregates summary counts, pass rate (`0.0` when `total == 0`), and duration.
-## @param report: Raw test run report dict with optional `"metadata"` and `"suites"` keys.
-## @param title: Optional report title override (defaults to metadata title or `"Kirana Test Report"`).
-## @param description: Optional run description override (defaults to metadata description or `""`).
-## @param tested_by: Optional tester/CI label override (defaults to metadata value or `"KiranaLang"`).
-## @returns Canonical report dict containing `"schema_version"`, `"metadata"`, `"summary"`, and `"suites"`.
+##
+## Applies defensive schema guards so malformed or partial inputs never crash downstream
+## reporters: non-dict entries inside `suites` or `cases` are skipped; `duration_ms` accepts
+## `int`, `float` (truncated toward zero), or numeric strings and clamps negatives/invalid
+## strings to `0`; missing case statuses default to `"passed"` and unknown statuses map to
+## `"error"`; and `pass_rate_pct` is `0.0` whenever `total == 0`.
+##
+## @param report: Raw report dict with optional `"metadata"` and `"suites"` keys.
+## @param title: Optional report title override (fallback: `metadata["title"]`, then `"Kirana Test Report"`).
+## @param description: Optional description override (fallback: `metadata["description"]`, then `""`).
+## @param tested_by: Optional tester override (fallback: `metadata["tested_by"]`, then `"KiranaLang"`).
+## @returns Canonical dict with `"schema_version": "1.0"`, `"metadata"`, `"summary"`, and `"suites"`.
+## @note Unlike `kirana.testing.TestRunner`, which emits `100.0` on 0-test runs,
+## `normalize_report()` always sets `pass_rate_pct` to `0.0` when `total == 0`.
+## @example Normalize a multi-suite dictionary with custom metadata
+## ```kirana
+## from kiranareport.schema import normalize_report
+##
+## norm = normalize_report(
+##     {
+##         "suites": [{
+##             "name": "Parser",
+##             "cases": [
+##                 {"name": "parses ints", "status": "passed", "duration_ms": 3},
+##                 {"name": "rejects EOF", "status": "failed", "duration_ms": 2, "error": "AssertionError: mismatch"}
+##             ]
+##         }]
+##     },
+##     title="Compiler CI",
+##     description="x86_64",
+##     tested_by="GitHub Actions"
+## )
+## print(norm["summary"]["passed"], norm["summary"]["failed"])
+## ```
+## @example Defensive handling of malformed suite and case entries
+## ```kirana
+## from kiranareport.schema import normalize_report
+##
+## dirty = {
+##     "suites": [
+##         "ignored-non-dict",
+##         {"name": "Guarded", "cases": [42, {"name": "neg", "status": "crash", "duration_ms": -10}]}
+##     ]
+## }
+## norm = normalize_report(dirty)
+## print(norm["summary"]["total"], norm["summary"]["errored"], norm["summary"]["duration_ms"])
+## ```
 def normalize_report(
     report: dict,
     title: str = "",

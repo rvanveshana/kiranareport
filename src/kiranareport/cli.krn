@@ -1,9 +1,11 @@
 # kirana: language=en
-## kiranareport.cli — Command-line argument parsing, validation & runner for the KiranaReport CLI.
+## kiranareport.cli — Command-line argument parsing, schema validation, and runner for `kiranareport`.
 ##
-## Parses positional input JSON paths regardless of flag order, suppresses the default HTML
-## path when `--json` or `--junit` is explicitly requested, validates file existence and JSON
-## report structure, and dispatches report generation.
+## Supports flag-order-independent `<input.json>` parsing, `--flag value` and `--flag=value`
+## syntax, `--` end-of-options handling, conditional default HTML output, strict JSON payload
+## validation, and process exit code reporting.
+##
+## @see kiranareport.generate_reports
 
 from kirana.path import exists, is_file, read_text
 from kirana.json import decode as json_decode
@@ -20,8 +22,15 @@ def _match_value_flag(arg: str, flag_name: str):
         return {"kind": "inline", "value": arg[prefix.length() : arg.length()]}
     return none
 
-## Returns the formatted usage message for the `kiranareport` CLI.
-## @returns Multi-line usage string describing positional input and supported options.
+## Returns the formatted CLI usage string printed on `--help`, empty arguments, or flag errors.
+##
+## @returns Multi-line usage text describing `<input.json>` and all supported flags.
+## @example Display CLI help text
+## ```kirana
+## from kiranareport.cli import usage_text
+##
+## print(usage_text())
+## ```
 def usage_text() -> str:
     return (
         "KiranaReport CLI\n"
@@ -29,12 +38,36 @@ def usage_text() -> str:
         + "[--junit out.xml] [--title T] [--description D] [--tested-by U]"
     )
 
-## Parses raw CLI arguments into a normalized options dictionary.
-## Accepts `<input.json>` in any position relative to flags and defaults `--html` to
-## `"dist/reports/report.html"` only when neither `--html`, `--json`, nor `--junit` is specified.
-## @param args: List of CLI argument strings returned by `kirana.sys.argv()`.
-## @returns Options dict with `input_path`, `html_path`, `json_path`, `junit_path`,
-## `title`, `description`, `tested_by`, `show_help`, and `error`.
+## Parses raw CLI argument strings into a structured options dictionary.
+##
+## Accepts `<input.json>` before or after flags and supports both `--flag value` and
+## `--flag=value` forms for `--html`, `--json`, `--junit`, `--title`, `--description`,
+## and `--tested-by`. Supports `--help`, `-h`, and `--` (treating subsequent arguments
+## strictly as positional). Defaults `html_path` to `"dist/reports/report.html"` only when
+## neither `--html`, `--json`, nor `--junit` is explicitly provided.
+##
+## @param args: List of CLI argument strings (typically from `kirana.sys.argv()`).
+## @returns Dictionary containing `input_path`, `html_path`, `json_path`, `junit_path`,
+## `title`, `description`, `tested_by`, `show_help`, and `error` (empty string on success).
+## @example Parse flags placed before the input JSON path
+## ```kirana
+## from kiranareport.cli import parse_cli_args
+##
+## opts = parse_cli_args(["--junit", "dist/junit.xml", "results.json"])
+## print(opts["input_path"])  # "results.json"
+## print(opts["junit_path"])  # "dist/junit.xml"
+## print(opts["html_path"])   # "" (default suppressed because --junit was given)
+## ```
+## @example Parse inline --flag=value syntax and detect unknown flags
+## ```kirana
+## from kiranareport.cli import parse_cli_args
+##
+## ok = parse_cli_args(["results.json", "--title=Nightly"])
+## print(ok["html_path"])  # "dist/reports/report.html"
+##
+## bad = parse_cli_args(["--bogus", "results.json"])
+## print(bad["error"])     # "Unknown option: --bogus"
+## ```
 def parse_cli_args(args: list) -> dict:
     opts = {
         "input_path": "",
@@ -109,10 +142,22 @@ def parse_cli_args(args: list) -> dict:
         opts["html_path"] = "dist/reports/report.html"
     return opts
 
-## Validates that a decoded JSON payload matches the expected KiranaReport top-level object shape.
-## @param report: Decoded JSON value from `kirana.json.decode()`.
-## @param in_path: Source file path included in error diagnostics.
-## @returns Empty string `""` when valid, or a descriptive error message otherwise.
+## Validates that a decoded JSON value conforms to the top-level KiranaReport input shape.
+##
+## Checks that `report` is a JSON object (`dict`), contains a `"suites"` array (`list`),
+## and—when present—that `"metadata"` is a JSON object (`dict`).
+##
+## @param report: Decoded JSON value returned by `kirana.json.decode()`.
+## @param in_path: Source file path included verbatim in diagnostic error messages.
+## @returns Empty string `""` when valid, or a human-readable error message describing the schema violation.
+## @example Validate valid and invalid decoded payloads
+## ```kirana
+## from kiranareport.cli import validate_report_payload
+##
+## print(validate_report_payload({"suites": []}, "ok.json"))          # ""
+## print(validate_report_payload([1, 2, 3], "array.json"))            # "Expected top-level JSON object..."
+## print(validate_report_payload({"metadata": {}}, "nosuites.json"))  # "Invalid report schema..."
+## ```
 def validate_report_payload(report, in_path: str) -> str:
     if type(report) != "dict":
         return "Expected top-level JSON object in '" + in_path + "', got " + type(report)
@@ -122,9 +167,38 @@ def validate_report_payload(report, in_path: str) -> str:
         return "Invalid report schema in '" + in_path + "': 'metadata' must be a JSON object"
     return ""
 
-## Executes the KiranaReport CLI pipeline against `args` and returns a process exit status code.
-## @param args: CLI argument strings (e.g., from `kirana.sys.argv()`).
-## @returns `0` on success or `--help`; `1` on argument, I/O, JSON, or schema validation failure.
+## Executes the complete `kiranareport` CLI pipeline and returns a process exit code.
+##
+## Prints usage and returns `0` when `args` is empty or contains `--help`/`-h`. Otherwise
+## validates options, verifies `<input.json>` exists and is a regular file, reads and
+## decodes JSON, validates the top-level report schema, calls `generate_reports()`, and
+## prints `Generated report: <path>` for every written file.
+##
+## @param args: List of CLI argument strings (for example from `kirana.sys.argv()`).
+## @returns `0` on success or help display; `1` on argument, file I/O, JSON parse, or schema errors.
+## @note `run_cli()` never calls `kirana.sys.exit()` directly, making it safe to unit-test in-process.
+## @see parse_cli_args
+## @see validate_report_payload
+## @example Run the CLI in-process to emit HTML and JUnit XML
+## ```kirana
+## from kiranareport.cli import run_cli
+##
+## code = run_cli([
+##     "results.json",
+##     "--html", "dist/reports/report.html",
+##     "--junit", "dist/reports/junit.xml",
+##     "--title", "CI Run"
+## ])
+## print("Exit code:", code)
+## ```
+## @example Handle invalid arguments and missing files gracefully
+## ```kirana
+## from kiranareport.cli import run_cli
+##
+## print(run_cli(["--help"]))             # 0
+## print(run_cli(["does_not_exist.json"]))  # 1
+## print(run_cli(["--unknown", "a.json"]))  # 1
+## ```
 def run_cli(args: list) -> int:
     if args.length() == 0:
         print(usage_text())

@@ -1,13 +1,37 @@
 # kirana: language=en
-## cli.main — Standalone CLI entrypoint for rendering HTML, JSON & JUnit XML reports.
+## cli.main — Standalone CLI entrypoint for rendering HTML, JSON, and JUnit XML reports.
 ##
-## Delegates argument parsing, file/schema validation, and multi-format rendering to
-## `kiranareport.cli.run_cli()` and exits with a non-zero status code on failure.
+## Thin executable wrapper compiled by `kirana build` into `dist/kiranareport` (or
+## `dist/kiranareport.exe` on Windows). Delegates argument parsing, file/schema validation,
+## and multi-format rendering to `kiranareport.cli.run_cli()` and propagates non-zero exit
+## codes via `kirana.sys.exit()`.
+##
+## @see kiranareport.cli.run_cli
 
 from kirana.sys import argv, exit
 from kiranareport.cli import run_cli
 
-## Entry point for the `kiranareport` command-line executable.
+## Entry point for the standalone `kiranareport` command-line executable.
+##
+## Reads process arguments via `kirana.sys.argv()`, passes them to `run_cli()`, and calls
+## `kirana.sys.exit(code)` whenever `code != 0`. Exits normally with status `0` when report
+## generation succeeds or when usage help is displayed.
+##
+## @note Intended to be invoked as the compiled binary entry point or via
+## `kirana run cli/main.krn -- <args...>`. For in-process testing or embedding, call
+## `kiranareport.cli.run_cli(args)` directly.
+## @see kiranareport.cli.run_cli
+## @example Invoke from source via the Kirana VM
+## ```kirana
+## # Shell command:
+## # kirana run cli/main.krn -- results.json --html dist/report.html --junit dist/junit.xml
+## ```
+## @example Build and run as a standalone native binary
+## ```kirana
+## # Shell commands:
+## # kirana build
+## # ./dist/kiranareport --junit dist/junit.xml results.json
+## ```
 def main():
     code = run_cli(argv())
     if code != 0:

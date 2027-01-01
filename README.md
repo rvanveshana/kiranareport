@@ -1,35 +1,35 @@
 # KiranaReport — Offline HTML, Structured JSON & JUnit XML Test Reporters for KiranaLang
 
-[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-14b8a6.svg)](https://rvanveshana.github.io/kiranareport/) [![Sponsor: RV Anveshana](https://img.shields.io/badge/sponsor-RV%20Anveshana-8b5cf6.svg)](https://rvanveshana.com) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Pure KiranaLang](https://img.shields.io/badge/Dependencies-100%25%20Pure%20Kirana-10b981.svg)](docs/architecture.md) [![Formats: HTML + JSON + JUnit XML](https://img.shields.io/badge/Formats-HTML%20%2B%20JSON%20%2B%20JUnit-6366f1.svg)](docs/reporters-and-ci-integration.md)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-14b8a6.svg)](https://rvanveshana.github.io/kiranareport/) [![Sponsor: RV Anveshana](https://img.shields.io/badge/sponsor-RV%20Anveshana-8b5cf6.svg)](https://rvanveshana.com) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Pure KiranaLang](https://img.shields.io/badge/Dependencies-100%25%20Pure%20Kirana-10b981.svg)](docs/topics/architecture-and-pipeline.md) [![Formats: HTML + JSON + JUnit XML](https://img.shields.io/badge/Formats-HTML%20%2B%20JSON%20%2B%20JUnit-6366f1.svg)](docs/reference/cli.md)
 
-**Author:** Ravikirana Byadarahalli · **Sponsor:** [RV Anveshana](https://rvanveshana.com) · **[Documentation & API Reference](https://rvanveshana.github.io/kiranareport/)**
+**Author:** Ravikirana Byadarahalli · **Sponsor:** [RV Anveshana](https://rvanveshana.com) · **[Online Documentation & API Reference](https://rvanveshana.github.io/kiranareport/)**
 
-**KiranaReport** is a zero-dependency, pure-KiranaLang test reporting library and standalone CLI for the `kirana.testing` ecosystem (inspired by `HTMLTestRunner-rv`). From a single test run—whether invoked programmatically via `TestRunner` or post-processed from `kirana test --json`—it emits three synchronized, CI-ready artifacts across **Windows, Linux, and macOS**:
+**KiranaReport** is a zero-dependency, pure-KiranaLang test reporting library and standalone CLI for the `kirana.testing` ecosystem (inspired by `HTMLTestRunner-rv`). From a single test run—either attached directly to `kirana.testing.TestRunner` or post-processed from `kirana test --json`—it emits three synchronized outputs across **Windows, Linux, and macOS**:
 
-- **Interactive Single-File HTML Dashboards (`report.html`)** — 100% offline HTML5 reports with zero CDN calls, 7 executive KPI cards, an accurate pure-SVG status distribution bar, instant status filter pills (`All`, `Passed`, `Failed`, `Error`, `Skipped`), live case-name search, collapsible suite sections, Light/Dark theme toggle, and dark terminal log panes.
-- **Canonical v1.0 JSON Reports (`report.json`)** — strict schema-normalized run metadata, closed-enum statuses, clamped millisecond timings, and pass-rate metrics built for trend dashboards and regression gates.
-- **Spec-Compliant JUnit XML (`junit.xml`)** — valid XML 1.0 test results with control-character sanitization, `<system-out>` log capture, and exact millisecond-to-second durations for GitHub Actions, GitLab CI, Jenkins, and Azure DevOps.
-
----
-
-## Why Teams Choose KiranaReport
-
-| Capability | KiranaReport | Plain Console Output | External Python / Node Reporters |
-| :--- | :---: | :---: | :---: |
-| **100% pure KiranaLang (VM + Native AOT CLI)** | **Yes (zero DLLs)** | Built-in | Requires Python or Node.js |
-| **Single-file offline HTML dashboard (zero CDN)** | **Yes** | No | Often relies on external assets |
-| **Unified HTML + Schema v1.0 JSON + JUnit XML** | **Built-in** | No | Separate plugins per format |
-| **XSS-safe HTML & XML 1.0 control-char sanitization** | **Defense-in-depth** | N/A | Varies widely |
-| **Collapsible suites, filter pills, search & terminal logs** | **Built-in** | No | Requires custom templates |
-| **Programmatic API + flag-order-independent CLI** | **Both** | N/A | Usually one or the other |
+- **Offline Single-File HTML Dashboards (`report.html`)** — zero-CDN HTML5 with 7 KPI cards, a pure-SVG status bar, status filter pills (`All`, `Passed`, `Failed`, `Error`, `Skipped`), live case-name search, collapsible suites, Light/Dark toggle, and escaped terminal log panes.
+- **Canonical v1.0 JSON Reports (`report.json`)** — normalized metadata, closed-enum statuses, clamped millisecond durations, and accurate pass-rate metrics (`0.0%` on empty runs) for regression gates and trend tracking.
+- **XML 1.0 JUnit Artifacts (`junit.xml`)** — valid `<testsuites>` / `<testsuite>` / `<testcase>` files with XML 1.0 control-character sanitization, `<system-out>` log capture, and 3-decimal second timings for GitHub Actions, GitLab CI, Jenkins, and Azure DevOps.
 
 ---
 
-## Quick Start
+## First Steps
 
-### 1. Programmatic Reporting (`TestRunner` + `MultiReporter`)
+New to KiranaReport? Run tests with `kirana test --json` and render all three formats in two commands:
 
-Attach `HtmlReporter`, `JsonReporter`, and `JUnitReporter` directly to any `kirana.testing.TestRunner` run:
+```bash
+# 1. Execute your tests/*_test.krn suites and capture raw JSON results
+kirana test --json .kirana/artifacts/results.json
+
+# 2. Generate offline HTML, canonical JSON, and JUnit XML reports
+kiranareport .kirana/artifacts/results.json \
+  --html dist/reports/report.html \
+  --json dist/reports/report.json \
+  --junit dist/reports/junit.xml \
+  --title "Release Verification" \
+  --tested-by "CI Pipeline"
+```
+
+Or attach reporters directly inside a KiranaLang test script:
 
 ```kirana
 # kirana: language=en
@@ -52,98 +52,53 @@ runner.add_reporter(MultiReporter([
 runner.run()
 ```
 
-### 2. One-Call Convenience API (`generate_reports`)
-
-Already have a report dictionary from `suite.to_report()` or `kirana.json.decode()`? Emit any combination of formats in one call:
-
-```kirana
-from kiranareport import generate_reports
-
-written = generate_reports(
-    report,
-    html_path="dist/reports/report.html",
-    json_path="dist/reports/report.json",
-    junit_path="dist/reports/junit.xml",
-    title="Nightly Regression Suite",
-    description="Linux x86_64 AOT Build",
-    tested_by="GitHub Actions"
-)
-```
-
-### 3. CLI Post-Processing (`kirana test --json` -> `kiranareport`)
-
-Running tests and rendering reports are two separate steps:
-1. **`kirana test --json <results.json>`** executes your project's `tests/*_test.krn` suites and saves raw test results as JSON.
-2. **`kiranareport`** (the standalone reporter CLI binary) reads that JSON file and renders HTML, canonical JSON, and/or JUnit XML.
-
-The CLI accepts `<input.json>` in **any position relative to flags** and only defaults to `dist/reports/report.html` when neither `--html`, `--json`, nor `--junit` is explicitly requested:
-
-```bash
-# 1. Run all tests/*_test.krn suites in your project and capture raw JSON results
-kirana test --json .kirana/artifacts/results.json
-
-# 2. Emit JUnit XML only (does NOT overwrite dist/reports/report.html)
-kiranareport --junit dist/reports/junit.xml .kirana/artifacts/results.json
-
-# 3. Emit HTML, canonical JSON, and JUnit XML together
-kiranareport .kirana/artifacts/results.json \
-  --html dist/reports/report.html \
-  --json dist/reports/report.json \
-  --junit dist/reports/junit.xml \
-  --title "Release Verification" \
-  --tested-by "CI Pipeline"
-```
-
-> **Running from `kiranareport` source (without a prebuilt binary):** inside a checkout of this repository, replace `kiranareport` above with `kirana run cli/main.krn --` (here `cli/main.krn` is `kiranareport`'s own CLI entrypoint, not your application).
-
-### 4. Compile & Run the Standalone Native CLI Binary
-
-Build a self-contained native executable (`dist/kiranareport` on Linux/macOS, `dist/kiranareport.exe` on Windows):
-
-```powershell
-# Windows (PowerShell)
-kirana build
-.\dist\kiranareport.exe --junit dist\reports\junit.xml --html dist\reports\report.html .kirana\artifacts\results.json
-```
-
-```bash
-# Linux / macOS
-kirana build
-./dist/kiranareport --junit dist/reports/junit.xml --html dist/reports/report.html .kirana/artifacts/results.json
-```
-
----
-
-## Security & Reliability Guarantees
-
-- **Stored XSS Protection**: Case statuses are canonicalized to the closed enum `{"passed", "failed", "skipped", "error"}` in `normalize_report()`, and `HtmlReporter` additionally escapes every interpolated attribute and text node (`title`, `description`, `tested_by`, suite/case names, status badges, logs, and errors) via `esc_html()`.
-- **Valid XML 1.0 JUnit Artifacts**: `esc_xml()` strips illegal XML 1.0 control characters (`0x00–0x08`, `0x0B`, `0x0C`, `0x0E–0x1F`) while preserving valid whitespace (`\t`, `\n`, `\r`), clamps negative durations to `0.000`, and emits `<system-out>` for captured test logs.
-- **Accurate Metrics & Visuals**: Empty runs (`total == 0`) report `pass_rate_pct = 0.0` (`0.0%`); `format_pct()` rounds half-up to one decimal place; and the inline SVG status bar allocates rounding remainders strictly to non-zero categories so zero-skipped runs never draw phantom segments.
-- **Strict CLI Validation**: Missing input files, malformed JSON, non-object payloads, missing `suites` arrays, and unknown flags return clear diagnostics and exit code `1`.
+> **Running from a checkout of `kiranareport` without a prebuilt binary:** replace `kiranareport` with `kirana run cli/main.krn --`, or compile a native executable with `kirana build` (`dist/kiranareport.exe` on Windows, `dist/kiranareport` on Linux/macOS).
 
 ---
 
 ## Documentation
 
-| Guide | What You'll Learn |
-| :--- | :--- |
-| **[Architecture & Canonical Schema](docs/architecture.md)** | Module layout, `TestRunReport` v1.0 schema contract, status canonicalization, XSS/XML sanitization, and SVG math |
-| **[Reporters, CLI & CI Integration](docs/reporters-and-ci-integration.md)** | Full API walkthrough (`HtmlReporter`, `JsonReporter`, `JUnitReporter`, `MultiReporter`, `generate_reports`), CLI flags, and GitHub Actions YAML |
-| **[Use Cases & Advantages](docs/use-cases-and-advantages.md)** | Air-gapped QA sign-off, PR quality gates, regression trend pipelines, and VM/AOT deployment patterns |
-| **[Generated API Reference](https://rvanveshana.github.io/kiranareport/latest/api/kiranareport/)** | Auto-generated KDoc reference for every public class and function |
+KiranaReport's documentation is organized into four pathways depending on what you need:
+
+### Tutorials *(step-by-step hands-on guides)*
+
+- **[Your First Test Report](docs/tutorials/01-first-test-report.md)** — Write a test suite, run `kirana test --json`, generate HTML/JSON/JUnit outputs with the CLI, and build the native binary.
+- **[Programmatic Reporting](docs/tutorials/02-programmatic-reporting.md)** — Wire `MultiReporter` to `TestRunner`, call `generate_reports()`, enforce quality gates with `normalize_report()`, and report from custom harnesses.
+
+### How-to Guides *(practical recipes for specific tasks)*
+
+- **[Integrate GitHub Actions and CI](docs/how-to/integrate-github-actions-and-ci.md)** — Publish JUnit PR test summaries, upload offline HTML artifacts, and propagate test exit codes in GitHub Actions, GitLab CI, and Jenkins.
+- **[Customize the HTML Dashboard](docs/how-to/customize-html-dashboard.md)** — Set report headers and tester metadata, switch Dark/Light themes, inspect failure drawers and timing breakdowns, and build a custom-branded HTML wrapper.
+- **[Handle Failures, Skips, and Errors](docs/how-to/handle-failures-skips-and-errors.md)** — Understand `failed` vs. `error` vs. `skipped` classification, log capture, `TestRunner.run()` vs. CLI exit codes, and empty-suite guards.
+
+### Topic Guides *(architecture and design)*
+
+- **[Architecture and Pipeline](docs/topics/architecture-and-pipeline.md)** — Module responsibilities, the `normalize_report()` lifecycle, metadata precedence, and security boundaries across HTML, XML, and CLI layers.
+- **[Offline HTML Design](docs/topics/offline-html-design.md)** — Single-file document anatomy, CSS custom property tokens, remainder-safe pure-SVG bar math, and keyboard-accessible filtering and collapsing.
+
+### Reference *(complete specifications)*
+
+- **[CLI Reference](docs/reference/cli.md)** — Every flag, `--flag=value` and `--` handling, conditional default HTML rules, input validation checks, and exit codes.
+- **[JSON Schema Reference (v1.0)](docs/reference/json-schema.md)** — Exact fields, types, defaults, and invariants for `metadata`, `summary`, `suites[]`, and `cases[]`, with a full multi-suite example.
+- **[JUnit XML Format Reference](docs/reference/junit-xml-format.md)** — `<testsuites>`, `<testsuite>`, `<testcase>`, and `<system-out>` mappings, millisecond-to-second conversion, XML 1.0 control-character stripping, and CI parser notes.
+
+### API Reference *(auto-generated from KEP-002 KDoc)*
+
+- **[Generated API Reference](https://rvanveshana.github.io/kiranareport/latest/api/kiranareport/)** — Complete class, method, and helper reference for `kiranareport`, `kiranareport.schema`, `kiranareport.html_reporter`, `kiranareport.html_theme`, `kiranareport.json_reporter`, `kiranareport.junit_reporter`, and `kiranareport.cli`.
 
 ---
 
 ## Development & Verification
 
 ```powershell
-# Run the full test suite (assertions, XSS, SVG bar, XML 1.0, CLI flag order & validation)
+# Run the full verification suite (assertions, XSS, SVG bar, XML 1.0, CLI parsing & validation)
 kirana test
 
-# Enforce KEP-001 style, public stdlib usage, and KEP-002 KDoc coverage
-kiranalint --kdoc --strict src
-kiranalint --kdoc --strict cli
-kiranalint --kdoc --strict tests
+# Enforce KEP-001 style and KEP-002 KDoc coverage
+kiranalint --kdoc --strict src cli
+
+# Build the standalone native CLI binary (dist/kiranareport or dist/kiranareport.exe)
+kirana build
 ```
 
 ---

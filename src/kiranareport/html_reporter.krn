@@ -1,9 +1,13 @@
 # kirana: language=en
 ## kiranareport.html_reporter — Interactive offline single-file HTML test report generator.
 ##
-## Renders normalized test run reports into self-contained dark/light HTML dashboards
-## with KPI summary cards, an inline SVG breakdown bar, status filter pills,
-## collapsible suite panels, and live search.
+## Renders normalized KiranaReport v1.0 payloads into self-contained HTML5 dashboards
+## containing 7 KPI cards, a pure-SVG status distribution bar, status filter pills,
+## live case-name search, collapsible suite sections, dark terminal log panes, and a
+## Light/Dark theme toggle with zero external network dependencies.
+##
+## @see kiranareport.html_theme
+## @see kiranareport.schema.normalize_report
 
 from kirana.path import write_text
 from kiranareport.schema import normalize_report, ensure_parent_dir, esc_html, format_pct
@@ -67,13 +71,42 @@ def _filter_pill(filter_key: str, label: str, count: int, active: bool = false) 
         + filter_key + "',this)\">" + label + " (" + str(count) + ")</button>"
     )
 
-## Generates a self-contained offline HTML test report dashboard with interactive filtering and theme toggle.
+## Generates a self-contained offline HTML5 test report dashboard.
+##
+## Every user-supplied or test-produced string (`title`, `description`, `tested_by`,
+## suite names, case names, statuses, logs, and errors) is escaped via `esc_html()`,
+## and no report data is ever interpolated into the embedded `<script>` block.
+##
+## @see kiranareport.html_theme.report_css
+## @see kiranareport.html_theme.build_svg_bar
+## @see kiranareport.html_theme.report_js
 class HtmlReporter:
     ## Configures an `HtmlReporter` with output file path and optional metadata overrides.
-    ## @param out_path: Destination `.html` file path.
+    ##
+    ## Empty string overrides (`""`) fall back to `report["metadata"]` during `on_run_end()`,
+    ## and then to the schema defaults (`"Kirana Test Report"`, `""`, `"KiranaLang"`).
+    ##
+    ## @param out_path: Destination `.html` file path. Missing parent directories are created automatically.
     ## @param title: Optional report heading overriding input report metadata.
-    ## @param description: Optional subtitle or run summary overriding input report metadata.
-    ## @param tested_by: Optional runner/author label overriding input report metadata.
+    ## @param description: Optional subtitle or environment summary overriding input report metadata.
+    ## @param tested_by: Optional runner or author label overriding input report metadata.
+    ## @example Configure an HTML reporter with explicit header metadata
+    ## ```kirana
+    ## from kiranareport.html_reporter import HtmlReporter
+    ##
+    ## reporter = HtmlReporter(
+    ##     "dist/reports/dashboard.html",
+    ##     title="Payments Regression",
+    ##     description="Windows x86_64 Build #412",
+    ##     tested_by="CI Bot"
+    ## )
+    ## ```
+    ## @example Configure with minimal arguments to inherit metadata from the report
+    ## ```kirana
+    ## from kiranareport.html_reporter import HtmlReporter
+    ##
+    ## reporter = HtmlReporter("dist/reports/report.html")
+    ## ```
     def __init__(out_path: str, title: str = "", description: str = "", tested_by: str = ""):
         self.out_path = out_path
         self.title = title
@@ -81,8 +114,39 @@ class HtmlReporter:
         self.tested_by = tested_by
 
     ## Normalizes `report`, renders the single-file HTML dashboard, and writes it to `self.out_path`.
+    ##
+    ## Creates missing parent directories via `ensure_parent_dir()` and overwrites any
+    ## existing file at `self.out_path`. Terminal log panes (`.term`) are omitted for cases
+    ## that have neither logs nor an error message.
+    ##
     ## @param report: Raw or normalized test run report dictionary.
     ## @returns Output path (`self.out_path`) of the generated `.html` report.
+    ## @note Status filter pill `Error` matches canonical `data-status='error'`, aligning
+    ## with `summary["errored"]` even when raw cases carried `"errored"`, `"crash"`, or `"timeout"`.
+    ## @example Render a test run containing passing, failing, and logged cases
+    ## ```kirana
+    ## from kiranareport.html_reporter import HtmlReporter
+    ##
+    ## report = {
+    ##     "suites": [{
+    ##         "name": "Checkout",
+    ##         "cases": [
+    ##             {"name": "applies coupon", "status": "passed", "duration_ms": 4, "logs": ["code=SAVE10"]},
+    ##             {"name": "rejects expired", "status": "failed", "duration_ms": 2,
+##              "error": "AssertionError: expected 400"}
+    ##         ]
+    ##     }]
+    ## }
+    ## out = HtmlReporter("dist/reports/checkout.html", title="Checkout Suite").on_run_end(report)
+    ## print("Dashboard saved to:", out)
+    ## ```
+    ## @example Render an empty report safely (0.0% pass rate and neutral SVG bar)
+    ## ```kirana
+    ## from kiranareport.html_reporter import HtmlReporter
+    ##
+    ## out = HtmlReporter("dist/reports/empty.html").on_run_end({"suites": []})
+    ## print("Empty dashboard saved to:", out)
+    ## ```
     def on_run_end(report: dict) -> str:
         norm = normalize_report(report, self.title, self.description, self.tested_by)
         m = norm["metadata"]
