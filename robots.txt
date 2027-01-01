@@ -1,4 +1,4 @@
 User-agent: *
-Allow: /latest/
-Disallow: /v*/
+Allow: /kiranareport/latest/
+Disallow: /kiranareport/v*/
 Sitemap: https://rvanveshana.github.io/kiranareport/sitemap.xml
